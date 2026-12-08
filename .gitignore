@@ -1,0 +1,54 @@
+# === Secrets / environment ===
+.env
+.env.local
+.env.*.local
+*.key
+settings-encryption.key
+
+# === Databases / catalogs (large, regenerated) ===
+*.db
+*.duckdb
+data/skus/
+data/_backups/
+**/_backups/
+
+# === Compiled binaries ===
+/server
+*.exe
+*.so
+*.dylib
+*.out
+
+# === Build artifacts ===
+frontend/dist/
+frontend/node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# === Bills / CUR inputs (never commit customer data) ===
+input.csv
+input.parquet
+input.gz
+input.zip
+input.pdf
+*cur-report*.csv
+*cur-report*.csv.gz
+bill_line_items*.csv
+
+# === OS / editor ===
+**/.DS_Store
+.vscode/
+.idea/
+
+# === AI session notes / scratch (not source) ===
+chatgpt.md
+ChatGPT.md
+claude.md
+NOTES.md
+/scratch/
+/tmp/
+*.tmp
+progress.json

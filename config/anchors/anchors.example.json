@@ -1,0 +1,62 @@
+{
+  "_comment": "Feature-anchor registry (D-ANCHORS). Each optimization dimension declares an anchor controlling COMPUTE (does the pipeline run this analysis) and DISPLAY (does it show in the report) INDEPENDENTLY. Lives in the admin panel; per-customer overrides allowed without code changes. This is an EXAMPLE shape — wire it to internal/db/report_settings.go on port.",
+  "anchors": [
+    {
+      "id": "ebs_gp2_to_gp3",
+      "label": "EBS gp2 to gp3",
+      "compute": true,
+      "display": true,
+      "default_confidence": "automatic",
+      "default_migration_effort": "none"
+    },
+    {
+      "id": "ec2_generation_bump",
+      "label": "EC2 generation upgrade (m5 to m7i, etc.)",
+      "compute": true,
+      "display": true,
+      "default_confidence": "safe",
+      "default_migration_effort": "low"
+    },
+    {
+      "id": "ec2_graviton",
+      "label": "EC2 Graviton (x86 to ARM)",
+      "compute": true,
+      "display": true,
+      "default_confidence": "needs-review",
+      "default_migration_effort": "medium",
+      "_note": "Hard-gated by arch_compatible on the resource (AGENTS.md §3.1)."
+    },
+    {
+      "id": "cheapest_by_region",
+      "label": "Cheapest-by-region (advisory)",
+      "compute": false,
+      "display": false,
+      "_note": "ADVISORY only — region move carries data-transfer/latency/residency constraints. Off by default; enable per-customer."
+    },
+    {
+      "id": "rds_optimize",
+      "label": "RDS instance optimization",
+      "compute": false,
+      "display": false,
+      "_note": "Needs engine/license compatibility check before enabling (AGENTS.md §8)."
+    },
+    {
+      "id": "elasticache_optimize",
+      "label": "ElastiCache node optimization",
+      "compute": false,
+      "display": false
+    },
+    {
+      "id": "ri_sp_candidate_flag",
+      "label": "Flag strong RI/SP candidates (Pipeline 3)",
+      "compute": true,
+      "display": true,
+      "_note": "v1 flags candidates; full commitment-math modeling is OPEN-COMMITMENT-MODELING."
+    }
+  ],
+  "savings_noise_threshold": {
+    "_comment": "D-NOISE: suppress rows below this. Either absolute monthly $ or percent of current cost.",
+    "absolute_usd_per_month": 1.0,
+    "percent_of_current": 0.5
+  }
+}
