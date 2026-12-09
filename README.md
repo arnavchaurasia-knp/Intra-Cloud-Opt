@@ -9,7 +9,7 @@ engine and generalizes it: instead of finding the cheapest **GCP** equivalent, i
 the cheapest **AWS** twin — `gp2→gp3`, `m5→m7i`, `m6i→m7g` (Graviton), older→newer RDS —
 while never compromising performance.
 
-**👉 Read [`AGENTS.md`](./AGENTS.md) first.** It is the full design blueprint:
+**👉 Read [`AGENTS.md`](./AGENTS.md) first, then [`MASTER_PLAN.md`](./MASTER_PLAN.md)** (the single document: plan, research, open questions). It is the full design blueprint:
 architecture, the three-pipeline model, locked decisions, edge cases, the reuse map
 from `cur-web`, and the open questions for the team.
 
@@ -44,7 +44,7 @@ CUR / bills ─▶ INGEST ─▶ canonical ResourceUsage ─▶ CANDIDATE GENERA
 core/        cloud-agnostic engine (ingest, pricing, resolution, report, schema)
 adapters/    per-cloud adapters — aws/ (candidate generator, availability, rules), gcp/ (later)
 config/      feature anchors (admin-panel registry: per-dimension compute + display toggles)
-docs/        decisions/ and workorders/
+docs/        decisions/ (the plan and research are in MASTER_PLAN.md)
 tests/       corpus + golden
 ```
 
