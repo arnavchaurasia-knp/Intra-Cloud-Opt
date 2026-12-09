@@ -1,0 +1,73 @@
+shape,row_ref,maps_to_flat,service,usage_type,cost_usd,coverage_bucket,status,status_reason,chosen_twin,savings_kind,expected_od_savings_low,expected_od_savings_high,gated_twin,gated_potential_usd,confidence,effort,caveat_codes,data_richness
+flat,F01,F01,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,280.32,twinnable,optimized,,m6a.xlarge,point,28.032,28.032,m6g.xlarge,55.48,safe,medium,VENDOR_SWITCH_AMD;NITRO_V2_TO_V4_DRIVERS;OS_FROM_DESCRIPTION;FLAT_COVERAGE_INVISIBLE,L1_flat
+flat,F02,F02,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,-140.16,commitment_ledger,passthrough,commitment_ledger,,none,,,,,,,NEGATION_NOT_ATTRIBUTABLE,L1_flat
+flat,F03,F03,Savings Plans for AWS Compute usage,ComputeSP:1yrNoUpfront,98.11,commitment_ledger,passthrough,commitment_ledger,,none,,,,,,,RATE_ILLUSTRATIVE_COMMITMENT,L1_flat
+flat,F04,F04,Amazon Elastic Compute Cloud,BoxUsage:m6g.xlarge,112.42,twinnable,already-optimal,,,point,0.0,0.0,,,safe,,,L1_flat
+flat,F05,F05,Amazon Elastic Compute Cloud,BoxUsage:t3.medium,30.37,twinnable,optimized,,t3a.medium,point,2.92,2.92,t4g.medium,5.84,needs-review,medium,VENDOR_SWITCH_AMD;BURSTABLE_CREDITS_CARRIED;CREDITS_NOT_JOINABLE_FLAT;OS_FROM_DESCRIPTION,L1_flat
+flat,F06,F06,Amazon Elastic Compute Cloud,CPUCredits:t3,6.00,twinnable,passthrough,burstable_credit_addback,,point,0.0,0.0,,,,,BURSTABLE_CREDITS_CARRIED;T3A_CREDIT_RATE_UNVERIFIED;USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F07,F07,Amazon Elastic Compute Cloud,BoxUsage:m5d.xlarge,164.98,twinnable,already-optimal,bundle,,point,0.0,0.0,m7gd.xlarge,9.052,safe,,LOCAL_NVME_BUNDLE;ARCH_UNKNOWN_GRAVITON_GATED,L1_flat
+flat,F08,F08,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,274.48,twinnable,optimized,,m6a.xlarge,point,14.016,14.016,,,needs-review,medium,VENDOR_SWITCH_AMD;NITRO_V2_TO_V4_DRIVERS;WINDOWS_NO_GRAVITON;OS_FROM_DESCRIPTION,L1_flat
+flat,F09,F09,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp2,245.00,twinnable,optimized,,gp3 (matched to gp2 sustained IOPS/throughput),range,12.005,49.0,,,safe,low,FLAT_SIZE_UNKNOWN_RANGE,L1_flat
+flat,F10,F10,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp3,40.00,twinnable,already-optimal,,,point,0.0,0.0,,,safe,,GP3A_ADVISORY,L1_flat
+flat,F11,F11,Amazon Elastic Compute Cloud,EBS:SnapshotUsage,25.00,no_twin_yet,passthrough,no_rule_yet,,none,,,,,,,SNAPSHOT_ARCHIVE_ADVISORY,L1_flat
+flat,F12,F12,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp3a,32.00,unclassified,passthrough,unrecognized_usage_type,,none,,,,,,,UNKNOWN_USAGE_TYPE;RATE_ILLUSTRATIVE,L1_flat
+flat,F13,F13,Amazon Relational Database Service,InstanceUsage:db.m5.large,129.94,twinnable,passthrough,dimension_disabled,,none,,,,,,,ANCHOR_DISABLED;ENGINE_VERSION_GATE;RATE_ILLUSTRATIVE,L1_flat
+flat,F14,F14,Amazon Relational Database Service,ExtendedSupport:Yr1-Yr2:PostgreSQL12,146.00,twinnable,optimized,,PostgreSQL major-version upgrade (target >=15),point,146.0,146.0,,,needs-review,medium,ES_MAJOR_UPGRADE_REQUIRED;USAGE_TYPE_UNVERIFIED;ES_RATE_REGION_NOTE,L1_flat
+flat,F15,F15,Amazon Relational Database Service,RDS:GP2-Storage,23.00,twinnable,gated,twin_rate_unverified,,none,,,RDS gp3,,,,RATE_UNVERIFIED;RATE_ILLUSTRATIVE;USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F16,F16,Amazon ElastiCache,NodeUsage:cache.r7g.large,127.90,twinnable,gated,engine_change_needs_assertion,,none,,,Valkey cache.r7g.large,25.5792,,,ENGINE_CHANGE_VALKEY;ANCHOR_DISABLED;USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F17,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
+flat,F18,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
+flat,F19,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F20,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F21,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,architecture_dependent,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F22,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,architecture_dependent,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F23,F23,Amazon Simple Storage Service,TimedStorage-ByteHrs,23.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;S3_CLASS_ADVISORY,L1_flat
+flat,F24,F24,Amazon Simple Storage Service,Requests-Tier1,5.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F25,F25,AmazonCloudWatch,DataProcessing-Bytes,10.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;LOG_CLASS_ADVISORY,L1_flat
+flat,F26,F26,AmazonCloudWatch,CW:MetricMonitorUsage,3.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F27,F27,AWS Lambda,Lambda-GB-Second,20.00,usage_priced,passthrough,usage_priced,,none,,,,,,,LAMBDA_ARM64_ADVISORY_GATED,L1_flat
+flat,F28,F28,AWS Lambda,Request,0.40,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;BELOW_NOISE_THRESHOLD,L1_flat
+flat,F29,F29,AWS Support (Business),Dollar,100.00,not_a_resource,passthrough,not_a_resource,,none,,,,,,,AMOUNT_SYNTHETIC,L1_flat
+flat,F30,F30,Example SaaS Listing (synthetic Marketplace product),SoftwareUsage:Subscription,29.00,not_a_resource,passthrough,marketplace,,none,,,,,,,AMOUNT_SYNTHETIC,L1_flat
+flat,F31,F31,Amazon Elastic Compute Cloud,,45.00,not_a_resource,passthrough,tax,,none,,,,,,,AMOUNT_SYNTHETIC,L1_flat
+flat,F32,F32,Amazon Relational Database Service,,10.00,not_a_resource,passthrough,tax,,none,,,,,,,AMOUNT_SYNTHETIC,L1_flat
+flat,F33,F33,Amazon Elastic Compute Cloud,,-50.00,adjustments,passthrough,adjustment,,none,,,,,,,AMOUNT_SYNTHETIC;CREDIT_NOT_ALLOCATED,L1_flat
+flat,F34,F34,Amazon Elastic Compute Cloud,,-20.00,adjustments,passthrough,adjustment,,none,,,,,,,AMOUNT_SYNTHETIC;DISCOUNT_NOT_APPLIED_TO_TWIN,L1_flat
+cur,C01,F01,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,140.16,twinnable,optimized,,m6a.xlarge,point,14.016,14.016,m6g.xlarge,27.74,safe,medium,VENDOR_SWITCH_AMD;NITRO_V2_TO_V4_DRIVERS,L3_cur_resources
+cur,C02,F01,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,140.16,twinnable,optimized,,m6a.xlarge,point,14.016,14.016,m6g.xlarge,27.74,safe,medium,VENDOR_SWITCH_AMD;NITRO_V2_TO_V4_DRIVERS;COMMITMENT_COVERED_P3_PENDING;RATE_ILLUSTRATIVE_COMMITMENT,L3_cur_resources
+cur,C03,F02,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,-140.16,commitment_ledger,passthrough,commitment_ledger,,none,,,,,,,NEGATION_NOT_ATTRIBUTABLE,L3_cur_resources
+cur,C04,F03,Savings Plans for AWS Compute usage,ComputeSP:1yrNoUpfront,98.11,commitment_ledger,passthrough,commitment_ledger,,none,,,,,,,RATE_ILLUSTRATIVE_COMMITMENT,L3_cur_resources
+cur,C05,F04,Amazon Elastic Compute Cloud,BoxUsage:m6g.xlarge,112.42,twinnable,already-optimal,,,point,0.0,0.0,,,safe,,,L3_cur_resources
+cur,C06,F05,Amazon Elastic Compute Cloud,BoxUsage:t3.medium,30.37,twinnable,optimized,,t3a.medium,point,2.92,2.92,t4g.medium,5.84,safe,medium,VENDOR_SWITCH_AMD;BURSTABLE_CREDITS_CARRIED,L3_cur_resources
+cur,C07,F06,Amazon Elastic Compute Cloud,CPUCredits:t3,6.00,twinnable,passthrough,burstable_credit_addback,,point,0.0,0.0,,,,,BURSTABLE_CREDITS_CARRIED;T3A_CREDIT_RATE_UNVERIFIED;USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C08,F07,Amazon Elastic Compute Cloud,BoxUsage:m5d.xlarge,164.98,twinnable,already-optimal,bundle,,point,0.0,0.0,m7gd.xlarge,9.052,safe,,LOCAL_NVME_BUNDLE;ARCH_UNKNOWN_GRAVITON_GATED,L3_cur_resources
+cur,C09,F08,Amazon Elastic Compute Cloud,BoxUsage:m5.xlarge,274.48,twinnable,optimized,,m6a.xlarge,point,14.016,14.016,,,safe,medium,VENDOR_SWITCH_AMD;NITRO_V2_TO_V4_DRIVERS;WINDOWS_NO_GRAVITON,L3_cur_resources
+cur,C10,F09,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp2,10.00,twinnable,optimized,,gp3 (matched to gp2 sustained IOPS/throughput),point,1.88,1.88,,,automatic,low,GP2_PERF_MATCHED,L3_cur_resources
+cur,C11,F09,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp2,35.00,twinnable,optimized,,gp3 (matched to gp2 sustained IOPS/throughput),point,2.0,2.0,,,automatic,low,GP2_PERF_MATCHED,L3_cur_resources
+cur,C12,F09,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp2,200.00,twinnable,optimized,,gp3 (matched to gp2 sustained IOPS/throughput),point,20.0,20.0,,,automatic,low,GP2_PERF_MATCHED,L3_cur_resources
+cur,C13,F10,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp3,40.00,twinnable,already-optimal,,,point,0.0,0.0,,,safe,,GP3A_ADVISORY,L3_cur_resources
+cur,C14,F11,Amazon Elastic Compute Cloud,EBS:SnapshotUsage,15.00,no_twin_yet,passthrough,no_rule_yet,,none,,,,,,,SNAPSHOT_ARCHIVE_ADVISORY,L3_cur_resources
+cur,C15,F11,Amazon Elastic Compute Cloud,EBS:SnapshotUsage,10.00,no_twin_yet,passthrough,no_rule_yet,,none,,,,,,,SNAPSHOT_ARCHIVE_ADVISORY,L3_cur_resources
+cur,C16,F12,Amazon Elastic Compute Cloud,EBS:VolumeUsage.gp3a,32.00,unclassified,passthrough,unrecognized_usage_type,,none,,,,,,,UNKNOWN_USAGE_TYPE;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C17,F13,Amazon Relational Database Service,InstanceUsage:db.m5.large,129.94,twinnable,passthrough,dimension_disabled,,none,,,,,,,ANCHOR_DISABLED;ENGINE_VERSION_GATE;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C18,F14,Amazon Relational Database Service,ExtendedSupport:Yr1-Yr2:PostgreSQL12,146.00,twinnable,optimized,,PostgreSQL major-version upgrade (target >=15),point,146.0,146.0,,,needs-review,medium,ES_MAJOR_UPGRADE_REQUIRED;USAGE_TYPE_UNVERIFIED;ES_RATE_REGION_NOTE,L3_cur_resources
+cur,C19,F15,Amazon Relational Database Service,RDS:GP2-Storage,23.00,twinnable,gated,twin_rate_unverified,,none,,,RDS gp3,,,,RATE_UNVERIFIED;RATE_ILLUSTRATIVE;USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C20,F16,Amazon ElastiCache,NodeUsage:cache.r7g.large,127.90,twinnable,gated,engine_change_needs_assertion,,none,,,Valkey cache.r7g.large,25.5792,,,ENGINE_CHANGE_VALKEY;ANCHOR_DISABLED;USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C21,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C22,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C23,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C24,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C25,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,architecture_dependent,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C26,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,architecture_dependent,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C27,F23,Amazon Simple Storage Service,TimedStorage-ByteHrs,23.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;S3_CLASS_ADVISORY,L3_cur_resources
+cur,C28,F24,Amazon Simple Storage Service,Requests-Tier1,5.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C29,F25,AmazonCloudWatch,DataProcessing-Bytes,10.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;LOG_CLASS_ADVISORY,L3_cur_resources
+cur,C30,F26,AmazonCloudWatch,CW:MetricMonitorUsage,3.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C31,F27,AWS Lambda,Lambda-GB-Second,20.00,usage_priced,passthrough,usage_priced,,none,,,,,,,LAMBDA_ARM64_ADVISORY_GATED,L3_cur_resources
+cur,C32,F28,AWS Lambda,Request,0.40,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;BELOW_NOISE_THRESHOLD,L3_cur_resources
+cur,C33,F29,AWS Support (Business),Dollar,100.00,not_a_resource,passthrough,not_a_resource,,none,,,,,,,AMOUNT_SYNTHETIC,L3_cur_resources
+cur,C34,F30,Example SaaS Listing (synthetic Marketplace product),SoftwareUsage:Subscription,29.00,not_a_resource,passthrough,marketplace,,none,,,,,,,AMOUNT_SYNTHETIC,L3_cur_resources
+cur,C35,F31,Amazon Elastic Compute Cloud,,45.00,not_a_resource,passthrough,tax,,none,,,,,,,AMOUNT_SYNTHETIC,L3_cur_resources
+cur,C36,F32,Amazon Relational Database Service,,10.00,not_a_resource,passthrough,tax,,none,,,,,,,AMOUNT_SYNTHETIC,L3_cur_resources
+cur,C37,F33,Amazon Elastic Compute Cloud,,-50.00,adjustments,passthrough,adjustment,,none,,,,,,,AMOUNT_SYNTHETIC;CREDIT_NOT_ALLOCATED,L3_cur_resources
+cur,C38,F34,Amazon Elastic Compute Cloud,,-20.00,adjustments,passthrough,adjustment,,none,,,,,,,AMOUNT_SYNTHETIC;DISCOUNT_NOT_APPLIED_TO_TWIN,L3_cur_resources

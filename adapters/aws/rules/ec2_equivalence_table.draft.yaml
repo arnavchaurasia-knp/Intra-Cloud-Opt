@@ -1,0 +1,958 @@
+# G2 - EC2 like-for-like equivalence table (DRAFT, item 10)
+# Status: DRAFT 2026-12-09. Design artifact, not loaded by any engine yet.
+# Companion notes: G2-ec2-equivalence-notes.md. Types: G1-schemas-draft.py.
+#
+# Reading rules
+# - This table says WHICH families may be compared. It never says which is cheaper:
+#   price decides at run time from the Price List (D-PRICING-TRUTH, D-FRESHNESS).
+#   Same-size newer Intel and Graviton generations cost the same or MORE per hour
+#   (m5 = m6i 0.192 < m7i 0.2016 < m8i 0.21168; m6g < m7g < m8g < m9g).
+# - Size-level specs (vCPU, memory, cores, network/EBS baselines, instance store) come
+#   from the spec table at run time; values quoted here are xlarge evidence only.
+# - verified: true  = every fact in the row was read on an official AWS page on
+#   2026-12-09 (stored copies 2026-12-02..2026-12-09). Anything else is verified: false
+#   or marked UNVERIFIED inline.
+# - generation = the digit in the family name (m5 -> 5, m6g -> 6, t2 -> 2). Graviton
+#   gens: 6 = Graviton2, 7 = Graviton3, 8 = Graviton4, 9 = Graviton5.
+# - ref_price: us-east-1 Linux On-Demand $/h, xlarge (T family: medium; local-disk
+#   rows: xlarge). Informational, for reviewers; the engine must never read it.
+
+schema_version: "0.1-draft"
+generated_on: "2026-12-09"
+status: DRAFT
+
+urls:
+  gp: &gp "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html"
+  co: &co "https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html"
+  mo: &mo "https://docs.aws.amazon.com/ec2/latest/instancetypes/mo.html"
+  so: &so "https://docs.aws.amazon.com/ec2/latest/instancetypes/so.html"
+  pg: &pg "https://docs.aws.amazon.com/ec2/latest/instancetypes/pg.html"
+  nitro: &nitro "https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-nitro-instances.html"
+  resize: &resize "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/resize-limitations.html"
+  od_pricing: &od_pricing "https://aws.amazon.com/ec2/pricing/on-demand/"
+  od_json: &od_json "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json"
+  graviton_os: &graviton_os "https://aws.github.io/graviton/os.html"
+  graviton_guide: &graviton_guide "https://aws.github.io/graviton/transition-guide.html"
+  m8i_blog: &m8i_blog "https://aws.amazon.com/blogs/aws/new-general-purpose-amazon-ec2-m8i-and-m8i-flex-instances-are-now-available"
+  m8a_blog: &m8a_blog "https://aws.amazon.com/blogs/aws/new-general-purpose-amazon-ec2-m8a-instances-are-now-available"
+  unlimited: &unlimited "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-performance-instances-unlimited-mode-concepts.html"
+  coh: &coh "https://docs.aws.amazon.com/cost-management/latest/userguide/coh-optimization-strategies.html"
+  billing_usage: &billing_usage "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-billing-usage-reports.html"
+  billing_fields: &billing_fields "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/billing-info-fields.html"
+  product_columns: &product_columns "https://docs.aws.amazon.com/cur/latest/userguide/product-columns.html"
+  ebs_pricing: &ebs_pricing "https://aws.amazon.com/ebs/pricing/"
+
+reference_prices:
+  source_url: *od_json
+  source_note: "Official AWS static pricing JSON behind the On-Demand page; publication 2026-12-08T22:57:38Z. Undocumented endpoint: cross-check only, pin from the Price List."
+  region: us-east-1
+  os: Linux
+  verified: true
+
+# --------------------------------------------------------------------------------------
+# Defaults applied to every row unless the row overrides them
+# --------------------------------------------------------------------------------------
+defaults:
+  # Conditions every EC2 twin must pass (Condition records in G1). Arch gate first (D-GATE).
+  conditions:
+    - {fact: target.arch, op: eq, value: source.arch, on_unknown: reject, gate: ARCH_UNKNOWN, unless: cross_arch_gated}
+    - {fact: target.vcpu, op: eq, value: source.vcpu, on_unknown: reject, gate: CAPABILITY_BELOW}
+    - {fact: target.memory_gib, op: ge, value: source.memory_gib, on_unknown: reject, gate: CAPABILITY_BELOW}
+    - {fact: target.physical_cores, op: ge, value: source.physical_cores, on_unknown: reject, gate: CAPABILITY_BELOW}
+    - {fact: target.network_baseline_gbps, op: ge, value: source.network_baseline_gbps, on_unknown: cap_confidence, cap_to: needs-review, gate: CAPABILITY_BELOW}
+    - {fact: target.ebs_bandwidth_baseline_mbps, op: ge, value: source.ebs_bandwidth_baseline_mbps, on_unknown: cap_confidence, cap_to: needs-review, gate: CAPABILITY_BELOW}
+    - {fact: target.ebs_iops_baseline, op: ge, value: source.ebs_iops_baseline, on_unknown: cap_confidence, cap_to: needs-review, gate: CAPABILITY_BELOW}
+    - {fact: target.local_storage, op: ge, value: source.local_storage, on_unknown: reject, gate: LOCAL_STORAGE}
+    - {fact: target.burstable, op: eq, value: source.burstable, on_unknown: reject, gate: CAPABILITY_BELOW}
+    - {fact: target.generation, op: ge, value: source.generation, on_unknown: reject, gate: GENERATION_DOWNGRADE}
+    - {fact: target.size, op: in, value: price_list.sizes(target.family, source.region), on_unknown: reject, gate: TARGET_SIZE_NOT_OFFERED}
+    - {fact: price_list.sku(target, source.os_licence, source.tenancy), op: is_true, on_unknown: reject, gate: NOT_OFFERED_IN_REGION}
+  # Twin groups: effort/confidence defaults (rows may override). COH labels from *coh.
+  twin_groups:
+    same_vendor_gen_bump:
+      effort: medium            # COH "Upgrade EC2, no hypervisor change" = Medium
+      coh_effort: medium
+      confidence: safe
+      caveats_if: {target_nitro_ge_v5_and_source_le_v4: [ENA_DRIVER_MIN_VERSION, NITRO_MAJOR_JUMP], target_is_graviton5: [GRAVITON5_KERNEL_MIN]}
+    cross_vendor_x86:
+      effort: medium
+      coh_effort: medium
+      confidence: needs-review  # Intel<->AMD: ISA extensions and ISV licensing are not on the bill
+      caveats: [CROSS_VENDOR_X86]
+      caveats_if: {target_nitro_ge_v5_and_source_le_v4: [ENA_DRIVER_MIN_VERSION, NITRO_MAJOR_JUMP]}
+    cross_arch_gated:
+      effort: high              # COH "Migrate to Graviton" = High (compatible inferred workload) / Very high
+      coh_effort: high
+      confidence: needs-review  # never above needs-review, even with assertion (AGENTS.md §4, D-CONFIDENCE)
+      gate:
+        - {fact: resource.arch_compatible, op: is_true, on_unknown: reject, gate: ARCH_UNKNOWN, unlock: ASSERT_ARCH_COMPATIBLE}
+        - {fact: resource.operation_code, op: not_in, value: [":0002", ":0800", ":0004", ":0100", ":0200", ":0006", ":0102", ":0202", ":0014", ":0110", ":0210"], on_unknown: reject, gate: ARCH_INCOMPATIBLE, note: "Windows, Windows BYOL, SQL Server codes; Windows unsupported on Graviton"}
+        - {fact: resource.os, op: in, value: graviton_supported_os, on_unknown: reject, gate: OS_NOT_SUPPORTED_ON_TARGET}
+      symmetric: true           # arm64 -> x86 is gated the same way (Track E S3)
+      source_url: [*graviton_os, *graviton_guide, *billing_fields]
+    local_storage_variant:
+      effort: medium
+      coh_effort: medium
+      confidence: needs-review
+      caveats: []
+    ebs_only_with_addback:
+      enabled_by_default: false # anchor ec2_local_storage_addback (proposed) compute=false
+      effort: high
+      confidence: needs-review
+      caveats: [LOCAL_NVME_REPLACED_BY_EBS, EPHEMERAL_TO_PERSISTENT]
+  xen_source_override:
+    effort: high                # COH "Upgrade EC2 with hypervisor change" = High
+    coh_effort: high
+    caveats: [XEN_TO_NITRO, NVME_DRIVER_REQUIRED, ENA_DRIVER_MIN_VERSION]
+    source_url: [*resize, *nitro, *coh]
+  # Confidence caps by data richness (Track A §5). effective = min(group/row, cap).
+  confidence_cap_by_richness:
+    L0_aggregate: null          # no EC2 twins
+    L1_flat: safe               # only Linux shared-tenancy BoxUsage with parseable Description; else needs-review
+    L2_cur: safe
+    L3_cur_resources: safe      # EC2 never reaches automatic in v1 (no utilisation data)
+  required_dimensions: [arch, vcpu, physical_cores, memory_gib, burstable, local_storage, cpu_sustained]
+  capped_dimensions: [network_baseline_gbps, ebs_bandwidth_baseline_mbps, ebs_iops_baseline]
+  price_list_attributes: [instanceType, instanceFamily, vcpu, memory, physicalCores, processorArchitecture, physicalProcessor, storage, networkPerformance, dedicatedEbsThroughput, operatingSystem, tenancy, preInstalledSw, licenseModel, capacitystatus, currentGeneration, location, usagetype, operation]
+  price_list_sku_filter: {capacitystatus: Used, tenancy: Shared, preInstalledSw: NA, operatingSystem: "from operation code", licenseModel: "from operation code"}
+  graviton_supported_os:
+    values: [al2023, al2, ubuntu_20_04, ubuntu_22_04, ubuntu_24_04, ubuntu_pro_22_04, sles_15_sp2_plus, rhel_8_2_plus, alma_8_4_plus, rocky_8_4_plus, centos_stream_9, debian_10_12, freebsd_13_5_14_2_14_3, alpine, flatcar]
+    notes: "AL2 EOL 2026-06-30; Graviton5 does not support AL2 kernel 4.14. Windows: all versions unsupported."
+    source_url: *graviton_os
+    verified: true
+
+# --------------------------------------------------------------------------------------
+# Policy blocks
+# --------------------------------------------------------------------------------------
+policies:
+
+  flex_handling:
+    rule: "A -flex family is NEVER an automatic twin of a non-flex source. Candidates are rejected with FLEX_NOT_AUTO_TWIN and kept in `rejected` (gated potential shown, never counted)."
+    why:
+      - code: CPU_SUSTAINED_BELOW
+        fact: "Flex reaches full CPU performance 95 percent of the time; a non-flex source is 100 percent. Dimension cpu_sustained is BELOW."
+        source_url: *m8i_blog
+        verified: true
+      - code: BASELINES_HALVED
+        fact: "m7i-flex.xlarge network 0.781 Gbps, EBS 625 Mbps, 3,600 IOPS vs m7i.xlarge 1.562 / 1,250 / 6,000; m8i-flex.xlarge 0.937 / 630 / 3,600 vs m8i 1.875 / 1,250 / 6,000; r8i-flex.xlarge network 0.937 vs r8i 1.875 Gbps."
+        source_url: [*gp, *mo]
+        verified: true
+      - code: SIZE_CAP
+        fact: "Flex tops out at 16xlarge (stated for M8i-flex). Max size of c7i-flex / c8i-flex / r8i-flex: UNVERIFIED; use the Price List size set."
+        source_url: *m8i_blog
+        verified: partial
+      - code: SMALL_PRICE_GAP
+        fact: "Flex is priced about 5% below non-flex (m7i-flex 0.19152 vs m7i 0.2016; m8i-flex 0.2011 vs m8i 0.21168). Note c7i-flex 0.16958 is below c5 0.17 and r8i-flex 0.26394 below r7i 0.2646, so flex WOULD win on price if allowed: that is exactly why it is gated."
+        source_url: [*m8i_blog, *od_json]
+        verified: true
+    flex_source:
+      flex_to_flex: allowed        # same semantics (e.g. m7i-flex -> m8i-flex); same_vendor_gen_bump
+      flex_to_non_flex: allowed    # target EXCEEDS on cpu_sustained and baselines
+    opt_in:
+      anchor_id: ec2_flex_variant  # proposed new anchor; compute=false, display=false by default
+      when_enabled: "emit non-flex -> flex as twin_kind same_vendor_gen_bump, confidence needs-review (cap), caveat FLEX_REDUCED_BASELINE; cpu_sustained and network/EBS baselines become informational dimensions for this anchor only"
+      note: "No v1 input (bill only) can show that a workload tolerates 95% CPU or half the I/O baseline, so this never rises above needs-review."
+
+  smt_core_semantics:
+    definitions:
+      vcpu_is_thread: "1 vCPU = 1 hyperthread; physical_cores = vcpu / 2 (Intel all gens listed; AMD m5a/c5a/r5a and 6th gen m6a/c6a/r6a; t3/t3a)."
+      vcpu_is_core: "1 vCPU = 1 physical core (threads per core = 1): all Graviton; AMD 7th and 8th gen (m7a/c7a/r7a, m8a/c8a/r8a); t2 (per AWS table)."
+    evidence:
+      - {fact: "xlarge threads-per-core 2: m5, m5a, m5d, m5n, m6a, m6i, m7i, m7i-flex, m8i, m8i-flex, t3, t3a; 1: m7a, m8a, m7g, m8g, m9g, t2, t4g", source_url: *gp, verified: true}
+      - {fact: "xlarge threads-per-core 2: c5, c5a, c5n, c6i, c6a, c7i, c8i; 1: c6g, c7a, c7g, c8a, c8g, c9g", source_url: *co, verified: true}
+      - {fact: "xlarge threads-per-core 2: r5, r5a, r5n, r6i, r6a, r7i, r8i, r8i-flex; 1: r6g, r7a, r7g, r8a, r8g, r9g", source_url: *mo, verified: true}
+      - {fact: "m4/c4/r4 threads per core not shown on the previous-generation page", source_url: *pg, verified: false, assumed: vcpu_is_thread}
+    rule:
+      vcpu: "EQUAL required (like-for-like; no rightsizing in v1)."
+      physical_cores: "Required, target >= source."
+      thread_source_to_core_target: "Valid. physical_cores EXCEEDS (e.g. m5 -> m7a, x86 -> Graviton). Caveat NO_SMT_VCPU_SEMANTICS (informational)."
+      core_source_to_thread_target: "REJECTED with CAPABILITY_BELOW on physical_cores (e.g. m7a -> m6i halves real cores at equal vCPU). This also blocks m7a -> m6a/m6i 'savings' that are really a halving of cores."
+      exceptions:
+        - family: t2
+          treatment: needs-review
+          caveat: CORE_TO_THREAD_VCPU
+          why: "Burstable instances sell a per-vCPU baseline (credits), not sustained cores; t2 is Xen and its common successors t3/t3a are SMT. Rejecting would leave every t2 row without a twin. Kept visible and capped."
+          verified: false   # rationale is OPINION; the cores fact itself is verified on *gp
+    out_of_scope: "RDS SQL Server 7th/8th gen disables SMT by default from 2xlarge (Track C); handled in the RDS table, not here."
+
+  tie_break_policy:
+    principle: "Price decides, gates first. Generation is NEVER a proxy for cheaper."
+    inputs_pinned: [rule_set_version, spec_table_version, price_list_version]   # same inputs => byte-identical choice
+    steps:
+      - "1. Gate every candidate (arch first). Survivors = V. Rejected keep gate + gated potential."
+      - "2. Price each twin in V at public On-Demand in the SOURCE region, same OS/licence/tenancy SKU filter, bundle total incl. add-backs (D-BUNDLE). Price current at the same catalog version (not the billed rate) so price drift is not reported as savings."
+      - "3. C = twins in V with bundle total strictly below current catalog total."
+      - "4. If C is empty: outcome ALREADY_OPTIMAL_ON_PRICE for that pipeline; V listed as alternatives, not counted; caveat NEWER_GEN_NOT_CHEAPER when V has newer gens."
+      - "5. p_min = cheapest in C. Tie set T = twins in C with price <= p_min * (1 + tie_tolerance_pct/100)."
+      - "6. Order T by: (a) same vendor as source first; (b) smallest generation delta (delta >= 0 always, see generation_downgrade); (c) lowest effort; (d) highest effective confidence; (e) lexical instance type. First = chosen."
+      - "7. If saving of chosen < D-NOISE threshold: outcome OPTIMIZED_BELOW_THRESHOLD (counted in coverage, excluded from headline)."
+    tie_tolerance_pct: 1.0
+    tie_tolerance_note: "Measured from p_min only (not pairwise), so the tie set is well defined. 1% keeps e.g. c5a 0.154 and c6a 0.153 in one set. Tunable; changing it bumps rule_set_version."
+    two_generations_ahead: "Allowed. There is no max generation distance. If the cheapest valid twin (outside the tie set) is 2+ gens ahead it is chosen; it carries ENA_DRIVER_MIN_VERSION / NITRO_MAJOR_JUMP when the target is Nitro v5+ and the source is Nitro <= v4 or Xen. Effort is not raised for distance alone (COH does not either); a Xen source is already high."
+    generation_downgrade: "Never. Target generation < source generation is rejected (GENERATION_DOWNGRADE) because per-core speed is not a checked dimension, so 'same vCPU and memory' would hide a performance loss (e.g. m7i -> m6a)."
+    no_twin_cheaper: "Row is already-optimal for that pipeline (D-IDEMPOTENT). Under the same rule_set_version and price_list_version the row is never re-nagged; a new family or price change re-opens it with the rule version in the provenance."
+    pipeline_2: "Walk C in the step-6 order extended to all of C (price ascending, then a-e) until a twin is offered in-region; none offered => NO_TWIN_OFFERED_IN_REGION. Never fall back to a twin that is not cheaper than current."
+    pipeline_1: "Twin must have a SKU in the source region's offer file (no cross-region pricing; region moves are the advisory anchor cheapest_by_region). Launchability (DescribeInstanceTypeOfferings) is ignored in P1 only."
+    pipeline_3: "Same order on the P3 basis; stranded-commitment cost is added to the twin side, so a twin that strands an EC2 Instance SP can lose on P3 while winning on P1."
+    newer_gen_price_evidence:
+      source_url: *od_json
+      verified: true
+      xlarge_us_east_1_linux:
+        intel_m: {m4: 0.2000, m5: 0.192, m6i: 0.192, m7i: 0.2016, m8i: 0.21168}
+        amd_m: {m5a: 0.172, m6a: 0.1728, m7a: 0.23184, m8a: 0.24344}
+        graviton_m: {m6g: 0.154, m7g: 0.1632, m8g: 0.17952, m9g: 0.19568}
+        intel_c: {c4: 0.199, c5: 0.170, c6i: 0.170, c7i: 0.1785, c8i: 0.18742}
+        amd_c: {c5a: 0.154, c6a: 0.153, c7a: 0.20528, c8a: 0.21554}
+        graviton_c: {c6g: 0.136, c7g: 0.145, c8g: 0.15952, c9g: 0.17388}
+        intel_r: {r4: 0.266, r5: 0.252, r6i: 0.252, r7i: 0.2646, r8i: 0.27784}
+        amd_r: {r5a: 0.226, r6a: 0.2268, r7a: 0.3043, r8a: 0.31952}
+        graviton_r: {r6g: 0.2016, r7g: 0.2142, r8g: 0.23564, r9g: 0.25684}
+        t_medium: {t2: 0.0464, t3: 0.0416, t3a: 0.0376, t4g: 0.0336, t8i: 0.04992, t9g: 0.04166}
+      reading: "Within a vendor, gen N+1 is equal or dearer at the same size in every class. AMD 5th gen is cheaper than AMD 6th for M and R. Savings come from previous-gen exits, Intel->AMD, t3->t3a, and gated Graviton."
+
+  exclusions:
+    - id: local_nvme
+      applies_to: "families with instance store (storage != 'EBS Only'): *d, i*, d*, *gd, *id"
+      detect: "spec table attached_storage; Price List attribute storage; CUR product/storage"
+      default: {status: passthrough, reason: local_storage_no_clean_twin}
+      allowed: "local_storage_variant twins (same arch, count x size x media >= source) at needs-review; EBS add-back only via the ebs_only_with_addback anchor (off)"
+      why: "Worked add-backs (Track B §3.6) cost more than the source (i3 +14% before IOPS, d3 +25%) and never match NVMe latency; ephemeral vs persistent semantics change."
+      source_url: [*so, *ebs_pricing]
+      verified: true
+    - id: t_family_unlimited
+      applies_to: [t2, t3, t3a, t4g, t8i, t9g]
+      detect: "CPU-credit usage lines (usage type string UNVERIFIED; expected CPUCredits:<family>); per-instance join only at L3"
+      default: "twin instance-hours only; carry credit charges as add-back at the TARGET family's credit rate"
+      passthrough_when: "credit cost > 50% of instance-hour cost for the family/resource (reason burstable_sustained_use); at L1/L2 the ratio is computed per family+region"
+      credit_rates_usd_per_vcpu_hour: {t2: 0.05, t3: 0.05, t3a: UNVERIFIED, t4g: 0.04, t8i: 0.06, t9g: 0.05}
+      notes: "T3/T3a/T4g/T8i/T9g launch in Unlimited by default; T8i/T9g credits cost more than T3/T4g, so a bump can raise the credit line (caveat T_CREDIT_RATE_HIGHER_ON_TARGET)."
+      source_url: [*unlimited, *od_pricing]
+      verified: partial
+    - id: spot
+      detect: "usage type <region>-SpotUsage:<type>; operation suffix :SV###"
+      default: {status: passthrough, reason: spot}
+      why: "Price List excludes Spot; no catalog basis for a Spot twin."
+      source_url: [*billing_usage, *product_columns]
+      verified: true
+    - id: marketplace_or_licensed_ami
+      detect: "Marketplace product line accompanying the instance (non-AWS legal entity), or preInstalledSw != NA, or licenseModel = bring-your-own-license on a licensed OS"
+      default: {status: passthrough, reason: marketplace_or_licensed_ami}
+      why: "Software fee may be per instance type or absent for the twin (incl. arm64); Price List excludes Marketplace."
+      not_excluded: "Licence-included Windows/RHEL/SUSE/SQL Server via AWS (operation codes) are priced with the matching SKU; Windows/SQL codes block arm64."
+      source_url: [*product_columns, *billing_fields]
+      verified: partial   # exclusion rationale is INFERENCE; the attribute names are verified
+    - id: dedicated_tenancy
+      detect: "usage type DedicatedUsage / DedicatedRes / UnusedDed; product tenancy = Dedicated"
+      default: {status: passthrough, reason: dedicated_tenancy}
+      source_url: [*billing_usage, *product_columns]
+      verified: true
+    - id: dedicated_host
+      detect: "HostUsage:<host-type>, ReservedHostUsage:, HostBoxUsage:; tenancy = Host"
+      default: {status: passthrough, reason: dedicated_host}
+      source_url: *billing_usage
+      verified: true
+    - id: bare_metal
+      detect: "size token metal or metal-<n>xl (e.g. BoxUsage:m5.metal)"
+      default: {status: passthrough, reason: bare_metal}
+      why: "No hypervisor layer to keep equal; host-level licensing; i3.metal is Nitro while i3 is Xen."
+      source_url: [*billing_usage, *so]
+      verified: true
+    - id: capacity_reservation
+      detect: "usage types Reservation:, UnusedBox:, DedicatedRes:, UnusedDed:"
+      default: {status: passthrough, reason: capacity_reservation}
+      source_url: *billing_usage
+      verified: true
+    - id: managed_fleet
+      detect: "L3 tags such as aws:elasticmapreduce:*, eks:nodegroup-name, aws:autoscaling:groupName, karpenter.sh/*, elasticbeanstalk:*; EMR per-instance surcharge lines"
+      default: {status: passthrough, reason: managed_fleet}
+      below_L3: "cannot detect; every EC2 twin at L1/L2 carries caveat MANAGED_FLEET_SUSPECTED"
+      why: "Instance type is not one knob in EMR/EKS/Karpenter/ASG mixed policies; EMR adds per-type surcharges (D-BUNDLE)."
+      verified: false     # tag key spellings not verified today
+    - id: previous_gen_not_listed
+      detect: "family not in this table (e.g. m3, c3, r3, x1, p2, g3, mac*, u-*)"
+      default: {status: passthrough, reason: no_rule_yet}
+      verified: true
+
+# --------------------------------------------------------------------------------------
+# Source families
+# Row keys: vendor, arch, class, generation, hypervisor, smt, local_storage, burstable,
+#   previous_generation, ref_price, twins{group: [families]}, excluded[{target, reason}],
+#   override{effort, confidence, caveats}, conditions (extra), expected (us-east-1, xlarge,
+#   informational), source_url, verified.
+# --------------------------------------------------------------------------------------
+families:
+
+  # ---------------- M: general purpose ----------------
+  m4:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 4
+    hypervisor: xen
+    smt: vcpu_is_thread
+    smt_verified: false
+    local_storage: false
+    burstable: false
+    previous_generation: true
+    ref_price: 0.2000
+    override: {use: xen_source_override, caveats_extra: [NETWORK_BASELINE_NON_NUMERIC]}
+    twins:
+      same_vendor_gen_bump: [m5, m6i, m7i, m8i]
+      cross_vendor_x86: [m5a, m6a, m7a, m8a]
+      cross_arch_gated: [m6g, m7g, m8g, m9g]
+    excluded:
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    open_checks:
+      - {fact: "m4 EBS-optimized dedicated bandwidth per size vs m5a (m5a is below m5)", verified: false}
+    expected: "m5a -14% / m6a -13.6% (tie set; m5a nearer gen if EBS check passes); m5 -4%; effort high (Xen)"
+    source_url: [*pg, *gp, *od_json]
+    verified: partial   # hypervisor verified on *pg; smt assumed
+
+  m5:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 5
+    hypervisor: nitro_v2
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.192
+    twins:
+      same_vendor_gen_bump: [m6i, m7i, m8i]
+      cross_vendor_x86: [m6a, m7a, m8a]
+      cross_arch_gated: [m6g, m7g, m8g, m9g]
+    excluded:
+      - {target: m5a, reason: CAPABILITY_BELOW, detail: "m5a.xlarge EBS baseline 1,085 Mbps / 6,000 IOPS (burst 2,880 / 16,000) vs m5.xlarge 1,150 Mbps / 6,000 (burst 4,750 / 18,750)", source_url: *gp, verified: true}
+      - {target: m5n, reason: NOT_A_SAVING_VARIANT, detail: "network-enhanced variant, priced above m5 (0.238)"}
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    expected: "m6a cheapest valid x86 (-10%, needs-review cross-vendor); m6i equal price (not a saving); m6g -19.8% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m5a:
+    vendor: amd
+    arch: x86_64
+    class: M
+    generation: 5
+    hypervisor: nitro_v2
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.172
+    twins:
+      same_vendor_gen_bump: [m6a, m7a, m8a]
+      cross_vendor_x86: [m5, m6i, m7i, m8i]
+      cross_arch_gated: [m6g, m7g, m8g, m9g]
+    excluded:
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    expected: "already-optimal on x86 (m6a 0.1728 is dearer); m6g -10.5% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m5n:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 5
+    hypervisor: nitro_v3
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.238
+    network_enhanced: true
+    twins:
+      same_vendor_gen_bump: [m6in, m8in]
+      cross_vendor_x86: []
+      cross_arch_gated: []
+    excluded:
+      - {target: [m5, m6i, m7i, m8i, m6a, m7a, m8a, m6g, m7g, m8g, m9g], reason: CAPABILITY_BELOW, detail: "network baseline: m5n.xlarge 4.1 Gbps vs m6i/m6a 1.562, m9g 2.1, m6g 1.25; m6in/m8in 6.25", source_url: *gp, verified: true}
+    conditions:
+      - {fact: target.network_baseline_gbps, op: ge, value: source.network_baseline_gbps, on_unknown: reject, gate: CAPABILITY_BELOW, note: "hard gate for n-variants (overrides the default cap)"}
+    expected: "m6in / m8in prices not fetched today; likely already-optimal or small saving"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m5d:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 5
+    hypervisor: nitro_v2
+    smt: vcpu_is_thread
+    local_storage: {xlarge: "1 x 150 NVMe SSD"}
+    burstable: false
+    previous_generation: false
+    ref_price: 0.226
+    default_status: {status: passthrough, reason: local_storage_no_clean_twin}
+    twins:
+      local_storage_variant: [m6id, m8id]
+      cross_arch_gated_local: [m7gd]
+      ebs_only_with_addback: [m6i, m6a]
+    excluded:
+      - {target: [m6i, m7i, m8i, m6a, m7a, m8a], reason: LOCAL_STORAGE, detail: "EBS-only; only via ebs_only_with_addback anchor (off)"}
+    expected: "m6id +5% (not a saving); m7gd -5.5% gated; m6i + gp3 150 GiB -7.8% but not equivalent (Track B §3.6)"
+    source_url: [*gp, *od_json]
+    verified: partial   # m5d 1x150 from the pricing JSON storage field; m6id/m8id/m7gd sizes per size UNVERIFIED
+
+  m6i:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 6
+    hypervisor: nitro_v4
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.192
+    twins:
+      same_vendor_gen_bump: [m7i, m8i]
+      cross_vendor_x86: [m6a, m7a, m8a]
+      cross_arch_gated: [m6g, m7g, m8g, m9g]
+    excluded:
+      - {target: [m5, m5a], reason: GENERATION_DOWNGRADE}
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    expected: "m6a -10% (needs-review); m6g -19.8% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m6a:
+    vendor: amd
+    arch: x86_64
+    class: M
+    generation: 6
+    hypervisor: nitro_v4
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.1728
+    twins:
+      same_vendor_gen_bump: [m7a, m8a]
+      cross_vendor_x86: [m6i, m7i, m8i]
+      cross_arch_gated: [m6g, m7g, m8g, m9g]
+    excluded:
+      - {target: m5a, reason: GENERATION_DOWNGRADE}
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    expected: "already-optimal on x86; m6g -10.9% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m6g:
+    vendor: aws_graviton
+    arch: arm64
+    class: M
+    generation: 6
+    hypervisor: nitro_v2
+    smt: vcpu_is_core
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.154
+    twins:
+      same_vendor_gen_bump: [m7g, m8g, m9g]
+      cross_arch_gated: [m7a, m8a]
+    excluded:
+      - {target: [m6i, m7i, m8i, m6a], reason: CAPABILITY_BELOW, detail: "core -> thread: physical cores halve at equal vCPU"}
+    expected: "already-optimal (m7g +6%, m8g +16.6%, m9g +27%)"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m7i:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 7
+    hypervisor: nitro_v4
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.2016
+    twins:
+      same_vendor_gen_bump: [m8i]
+      cross_vendor_x86: [m7a, m8a]
+      cross_arch_gated: [m7g, m8g, m9g]
+    excluded:
+      - {target: [m6i, m6a, m5, m5a], reason: GENERATION_DOWNGRADE, detail: "m6a (0.1728) and m6i (0.192) are cheaper but older"}
+      - {target: [m7i-flex, m8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    expected: "already-optimal on x86; m7g -19% / m8g -11% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m7i-flex:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 7
+    flex: true
+    hypervisor: nitro_v4
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.19152
+    twins:
+      same_vendor_gen_bump: [m8i-flex, m7i, m8i]
+      cross_vendor_x86: [m7a, m8a]
+      cross_arch_gated: [m7g, m8g, m9g]
+    expected: "already-optimal on x86 (m8i-flex 0.2011); m7g -14.8% gated"
+    source_url: [*gp, *m8i_blog, *od_json]
+    verified: true
+
+  m7a:
+    vendor: amd
+    arch: x86_64
+    class: M
+    generation: 7
+    hypervisor: nitro_v4
+    smt: vcpu_is_core
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.23184
+    twins:
+      same_vendor_gen_bump: [m8a]
+      cross_vendor_x86: []
+      cross_arch_gated: [m7g, m8g, m9g]
+    excluded:
+      - {target: [m7i, m8i, m7i-flex, m8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread: m7a.xlarge 4 cores vs m7i.xlarge 2 cores"}
+      - {target: [m6a, m6i], reason: GENERATION_DOWNGRADE}
+    expected: "already-optimal on x86; m7g -29.6% gated"
+    source_url: [*gp, *m8a_blog, *od_json]
+    verified: true
+
+  m7g:
+    vendor: aws_graviton
+    arch: arm64
+    class: M
+    generation: 7
+    hypervisor: nitro_v4
+    smt: vcpu_is_core
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.1632
+    twins:
+      same_vendor_gen_bump: [m8g, m9g]
+      cross_arch_gated: [m7a, m8a]
+    excluded:
+      - {target: m6g, reason: GENERATION_DOWNGRADE}
+    expected: "already-optimal"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m8i:
+    vendor: intel
+    arch: x86_64
+    class: M
+    generation: 8
+    hypervisor: nitro_v6
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.21168
+    twins:
+      same_vendor_gen_bump: []
+      cross_vendor_x86: [m8a]
+      cross_arch_gated: [m8g, m9g]
+    excluded:
+      - {target: m8i-flex, reason: FLEX_NOT_AUTO_TWIN, detail: "0.2011, -5%"}
+      - {target: [m7i, m6i, m7a, m6a], reason: GENERATION_DOWNGRADE}
+    expected: "already-optimal on x86; m8g -15.2% gated"
+    source_url: [*gp, *od_json]
+    verified: true
+
+  m8i-flex:
+    {vendor: intel, arch: x86_64, class: M, generation: 8, flex: true, hypervisor: nitro_v6, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.2011,
+     twins: {same_vendor_gen_bump: [m8i], cross_vendor_x86: [m8a], cross_arch_gated: [m8g, m9g]},
+     expected: "already-optimal on x86; m8g -10.7% gated", source_url: [*gp, *od_json], verified: true}
+
+  m8a:
+    vendor: amd
+    arch: x86_64
+    class: M
+    generation: 8
+    hypervisor: nitro_v6
+    smt: vcpu_is_core
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.24344
+    twins:
+      same_vendor_gen_bump: []
+      cross_vendor_x86: []
+      cross_arch_gated: [m8g, m9g]
+    excluded:
+      - {target: [m8i, m8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread"}
+    expected: "already-optimal on x86; m8g -26.3% gated"
+    source_url: [*gp, *m8a_blog, *od_json]
+    verified: true
+
+  m8g:
+    {vendor: aws_graviton, arch: arm64, class: M, generation: 8, hypervisor: nitro_v5, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.17952,
+     twins: {same_vendor_gen_bump: [m9g], cross_arch_gated: [m8a]},
+     excluded: [{target: [m6g, m7g], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal", source_url: [*gp, *od_json], verified: true}
+
+  m9g:
+    {vendor: aws_graviton, arch: arm64, class: M, generation: 9, hypervisor: nitro_v6, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.19568,
+     twins: {same_vendor_gen_bump: [], cross_arch_gated: []},
+     excluded: [{target: [m6g, m7g, m8g], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal (no rule target; status already_optimal)", source_url: [*gp, *od_json], verified: true}
+
+  # ---------------- C: compute optimized ----------------
+  c4:
+    vendor: intel
+    arch: x86_64
+    class: C
+    generation: 4
+    hypervisor: xen
+    smt: vcpu_is_thread
+    smt_verified: false
+    local_storage: false
+    burstable: false
+    previous_generation: true
+    ref_price: 0.199
+    override: {use: xen_source_override, caveats_extra: [NETWORK_BASELINE_NON_NUMERIC]}
+    twins:
+      same_vendor_gen_bump: [c5, c6i, c7i, c8i]
+      cross_vendor_x86: [c5a, c6a, c7a, c8a]
+      cross_arch_gated: [c6g, c7g, c8g, c9g]
+    excluded:
+      - {target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN}
+    notes: "c4.xlarge 7.5 GiB vs 8 GiB targets: memory EXCEEDS."
+    expected: "c6a/c5a about -23% (tie set; c5a chosen if its EBS baseline passes); c5 -14.6%; effort high (Xen)"
+    source_url: [*pg, *co, *od_json]
+    verified: partial   # hypervisor verified on *pg; smt assumed
+
+  c5:
+    vendor: intel
+    arch: x86_64
+    class: C
+    generation: 5
+    hypervisor: nitro_v2
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.170
+    twins:
+      same_vendor_gen_bump: [c6i, c7i, c8i]
+      cross_vendor_x86: [c5a, c6a, c7a, c8a]
+      cross_arch_gated: [c6g, c7g, c8g, c9g]
+    excluded:
+      - {target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN, detail: "c7i-flex 0.16958 is below c5 0.17"}
+      - {target: c5n, reason: NOT_A_SAVING_VARIANT}
+    open_checks:
+      - {fact: "c5a EBS baseline vs c5 (m5a is BELOW m5; same may hold for C)", verified: false}
+    expected: "c6a -10% / c5a -9.4% (tie set); c6i equal price; c6g -20% gated"
+    source_url: [*co, *od_json]
+    verified: true
+
+  c5a:
+    {vendor: amd, arch: x86_64, class: C, generation: 5, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.154,
+     twins: {same_vendor_gen_bump: [c6a, c7a, c8a], cross_vendor_x86: [c5, c6i, c7i, c8i], cross_arch_gated: [c6g, c7g, c8g, c9g]},
+     excluded: [{target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "c6a -0.6%: below any sensible D-NOISE threshold => optimized_below_threshold; c6g -11.7% gated", source_url: [*co, *od_json], verified: true}
+
+  c5n:
+    vendor: intel
+    arch: x86_64
+    class: C
+    generation: 5
+    hypervisor: nitro_v3
+    smt: vcpu_is_thread
+    local_storage: false
+    burstable: false
+    previous_generation: false
+    ref_price: 0.216
+    network_enhanced: true
+    twins:
+      same_vendor_gen_bump: [c6in, c8ine]
+      cross_arch_gated: [c6gn, c7gn]
+    excluded:
+      - {target: [c5, c6i, c7i, c8i, c6a, c7a, c8a, c6g, c7g, c8g, c9g], reason: CAPABILITY_BELOW, detail: "network baseline below an n-variant (runtime spec check; c5n values not fetched today)"}
+    conditions:
+      - {fact: target.network_baseline_gbps, op: ge, value: source.network_baseline_gbps, on_unknown: reject, gate: CAPABILITY_BELOW}
+    source_url: [*co, *od_json]
+    verified: partial   # c6in and c8ine existence/hypervisor UNVERIFIED today; c6gn (Nitro v4) and c7gn (Nitro v5) verified
+
+  c5d:
+    {vendor: intel, arch: x86_64, class: C, generation: 5, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: true, burstable: false, previous_generation: false, ref_price: 0.192,
+     default_status: {status: passthrough, reason: local_storage_no_clean_twin},
+     twins: {local_storage_variant: [c6id], cross_arch_gated_local: [c6gd, c7gd, c8gd], ebs_only_with_addback: [c6i, c6a]},
+     notes: "instance-store sizes per size UNVERIFIED today", source_url: [*co, *od_json], verified: partial}
+
+  c6i:
+    {vendor: intel, arch: x86_64, class: C, generation: 6, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.170,
+     twins: {same_vendor_gen_bump: [c7i, c8i], cross_vendor_x86: [c6a, c7a, c8a], cross_arch_gated: [c6g, c7g, c8g, c9g]},
+     excluded: [{target: [c5, c5a], reason: GENERATION_DOWNGRADE}, {target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "c6a -10%; c6g -20% gated", source_url: [*co, *od_json], verified: true}
+
+  c6a:
+    {vendor: amd, arch: x86_64, class: C, generation: 6, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.153,
+     twins: {same_vendor_gen_bump: [c7a, c8a], cross_vendor_x86: [c6i, c7i, c8i], cross_arch_gated: [c6g, c7g, c8g, c9g]},
+     excluded: [{target: [c5a, c5], reason: GENERATION_DOWNGRADE}, {target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "already-optimal on x86; c6g -11.1% gated", source_url: [*co, *od_json], verified: true}
+
+  c6g:
+    {vendor: aws_graviton, arch: arm64, class: C, generation: 6, hypervisor: nitro_v2, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.136,
+     twins: {same_vendor_gen_bump: [c7g, c8g, c9g], cross_arch_gated: [c7a, c8a]},
+     excluded: [{target: [c6i, c7i, c8i, c6a], reason: CAPABILITY_BELOW, detail: "core -> thread"}],
+     expected: "already-optimal", source_url: [*co, *od_json], verified: true}
+
+  c7i:
+    {vendor: intel, arch: x86_64, class: C, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.1785,
+     twins: {same_vendor_gen_bump: [c8i], cross_vendor_x86: [c7a, c8a], cross_arch_gated: [c7g, c8g, c9g]},
+     excluded: [{target: [c6i, c6a, c5, c5a], reason: GENERATION_DOWNGRADE}, {target: [c7i-flex, c8i-flex], reason: FLEX_NOT_AUTO_TWIN, detail: "c7i-flex 0.16958, -5%"}],
+     expected: "already-optimal on x86; c7g -18.8% gated", source_url: [*co, *od_json], verified: true}
+
+  c7i-flex:
+    {vendor: intel, arch: x86_64, class: C, generation: 7, flex: true, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.16958,
+     twins: {same_vendor_gen_bump: [c8i-flex, c7i, c8i], cross_vendor_x86: [c7a, c8a], cross_arch_gated: [c7g, c8g, c9g]},
+     expected: "already-optimal on x86; c7g -14.5% gated", source_url: [*co, *od_json], verified: true}
+
+  c7a:
+    {vendor: amd, arch: x86_64, class: C, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.20528,
+     twins: {same_vendor_gen_bump: [c8a], cross_vendor_x86: [], cross_arch_gated: [c7g, c8g, c9g]},
+     excluded: [{target: [c7i, c8i, c7i-flex, c8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread"}, {target: [c6a, c6i], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal on x86; c7g -29.4% gated", source_url: [*co, *od_json], verified: true}
+
+  c7g:
+    {vendor: aws_graviton, arch: arm64, class: C, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.145,
+     twins: {same_vendor_gen_bump: [c8g, c9g], cross_arch_gated: [c7a, c8a]},
+     excluded: [{target: c6g, reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal", source_url: [*co, *od_json], verified: true}
+
+  c8i:
+    {vendor: intel, arch: x86_64, class: C, generation: 8, hypervisor: nitro_v6, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.18742,
+     twins: {same_vendor_gen_bump: [], cross_vendor_x86: [c8a], cross_arch_gated: [c8g, c9g]},
+     excluded: [{target: c8i-flex, reason: FLEX_NOT_AUTO_TWIN, detail: "0.17804, -5%"}, {target: [c7i, c6i, c7a, c6a], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal on x86; c8g -14.9% gated", source_url: [*co, *od_json], verified: true}
+
+  c8i-flex:
+    {vendor: intel, arch: x86_64, class: C, generation: 8, flex: true, hypervisor: nitro_v6, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.17804,
+     twins: {same_vendor_gen_bump: [c8i], cross_vendor_x86: [c8a], cross_arch_gated: [c8g, c9g]},
+     expected: "already-optimal on x86; c8g -10.4% gated", source_url: [*co, *od_json], verified: true}
+
+  c8a:
+    {vendor: amd, arch: x86_64, class: C, generation: 8, hypervisor: nitro_v6, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.21554,
+     twins: {same_vendor_gen_bump: [], cross_vendor_x86: [], cross_arch_gated: [c8g, c9g]},
+     excluded: [{target: [c8i, c8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread"}],
+     expected: "already-optimal on x86; c8g -26% gated", source_url: [*co, *od_json], verified: true}
+
+  c8g:
+    {vendor: aws_graviton, arch: arm64, class: C, generation: 8, hypervisor: nitro_v5, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.15952,
+     twins: {same_vendor_gen_bump: [c9g], cross_arch_gated: [c8a]},
+     excluded: [{target: [c6g, c7g], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal", source_url: [*co, *od_json], verified: true}
+
+  c9g:
+    {vendor: aws_graviton, arch: arm64, class: C, generation: 9, hypervisor: nitro_v6, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.17388,
+     twins: {same_vendor_gen_bump: [], cross_arch_gated: []},
+     expected: "already-optimal", source_url: [*co, *od_json], verified: true}
+
+  # ---------------- R: memory optimized ----------------
+  r4:
+    {vendor: intel, arch: x86_64, class: R, generation: 4, hypervisor: xen, smt: vcpu_is_thread, smt_verified: false, local_storage: false, burstable: false, previous_generation: true, ref_price: 0.266,
+     override: {use: xen_source_override, caveats_extra: [NETWORK_BASELINE_NON_NUMERIC]},
+     twins: {same_vendor_gen_bump: [r5, r6i, r7i, r8i], cross_vendor_x86: [r5a, r6a, r7a, r8a], cross_arch_gated: [r6g, r7g, r8g, r9g]},
+     excluded: [{target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN}],
+     notes: "r4.xlarge 30.5 GiB vs 32 GiB targets: memory EXCEEDS.",
+     expected: "r5a/r6a about -15% (tie set); r5/r6i -5.3%; effort high (Xen)", source_url: [*pg, *mo, *od_json], verified: partial}
+
+  r5:
+    {vendor: intel, arch: x86_64, class: R, generation: 5, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.252,
+     twins: {same_vendor_gen_bump: [r6i, r7i, r8i], cross_vendor_x86: [r5a, r6a, r7a, r8a], cross_arch_gated: [r6g, r7g, r8g, r9g]},
+     excluded: [{target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN}, {target: r5n, reason: NOT_A_SAVING_VARIANT}],
+     open_checks: [{fact: "r5a EBS baseline vs r5 (m5a is BELOW m5)", verified: false}],
+     expected: "r5a -10.3% / r6a -10% (tie set; r5a chosen only if EBS baseline passes); r6i equal price; r6g -20% gated",
+     source_url: [*mo, *od_json], verified: true}
+
+  r5a:
+    {vendor: amd, arch: x86_64, class: R, generation: 5, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.226,
+     twins: {same_vendor_gen_bump: [r6a, r7a, r8a], cross_vendor_x86: [r5, r6i, r7i, r8i], cross_arch_gated: [r6g, r7g, r8g, r9g]},
+     excluded: [{target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "already-optimal on x86 (r6a 0.2268 dearer); r6g -10.8% gated", source_url: [*mo, *od_json], verified: true}
+
+  r5n:
+    {vendor: intel, arch: x86_64, class: R, generation: 5, hypervisor: nitro_v3, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.298, network_enhanced: true,
+     twins: {same_vendor_gen_bump: [r6in, r8in], cross_arch_gated: []},
+     excluded: [{target: [r5, r6i, r7i, r8i, r6a, r7a, r8a, r6g, r7g, r8g, r9g], reason: CAPABILITY_BELOW, detail: "network baseline below an n-variant (runtime check)"}],
+     conditions: [{fact: target.network_baseline_gbps, op: ge, value: source.network_baseline_gbps, on_unknown: reject, gate: CAPABILITY_BELOW}],
+     source_url: [*mo, *od_json], verified: partial}   # r6in/r8in hypervisor and prices not fetched today
+
+  r5d:
+    {vendor: intel, arch: x86_64, class: R, generation: 5, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: true, burstable: false, previous_generation: false, ref_price: 0.288,
+     default_status: {status: passthrough, reason: local_storage_no_clean_twin},
+     twins: {local_storage_variant: [r6id, r8id], cross_arch_gated_local: [r6gd, r7gd, r8gd], ebs_only_with_addback: [r6i, r6a]},
+     notes: "r5d/r6id/r8id instance-store sizes UNVERIFIED today", source_url: [*mo, *od_json], verified: partial}
+
+  r6i:
+    {vendor: intel, arch: x86_64, class: R, generation: 6, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.252,
+     twins: {same_vendor_gen_bump: [r7i, r8i], cross_vendor_x86: [r6a, r7a, r8a], cross_arch_gated: [r6g, r7g, r8g, r9g]},
+     excluded: [{target: [r5, r5a], reason: GENERATION_DOWNGRADE}, {target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "r6a -10%; r6g -20% gated", source_url: [*mo, *od_json], verified: true}
+
+  r6a:
+    {vendor: amd, arch: x86_64, class: R, generation: 6, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.2268,
+     twins: {same_vendor_gen_bump: [r7a, r8a], cross_vendor_x86: [r6i, r7i, r8i], cross_arch_gated: [r6g, r7g, r8g, r9g]},
+     excluded: [{target: [r5a, r5], reason: GENERATION_DOWNGRADE}, {target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN}],
+     expected: "already-optimal on x86; r6g -11.1% gated", source_url: [*mo, *od_json], verified: true}
+
+  r6g:
+    {vendor: aws_graviton, arch: arm64, class: R, generation: 6, hypervisor: nitro_v2, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.2016,
+     twins: {same_vendor_gen_bump: [r7g, r8g, r9g], cross_arch_gated: [r7a, r8a]},
+     excluded: [{target: [r6i, r7i, r8i, r6a], reason: CAPABILITY_BELOW, detail: "core -> thread"}],
+     expected: "already-optimal", source_url: [*mo, *od_json], verified: true}
+
+  r7i:
+    {vendor: intel, arch: x86_64, class: R, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.2646,
+     twins: {same_vendor_gen_bump: [r8i], cross_vendor_x86: [r7a, r8a], cross_arch_gated: [r7g, r8g, r9g]},
+     excluded: [{target: [r6i, r6a, r5, r5a], reason: GENERATION_DOWNGRADE}, {target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN, detail: "0.26394, -0.25%"}],
+     notes: "No r7i-flex family exists in the memory-optimized table.",
+     expected: "already-optimal on x86; r7g -19% gated", source_url: [*mo, *od_json], verified: true}
+
+  r7a:
+    {vendor: amd, arch: x86_64, class: R, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.3043,
+     twins: {same_vendor_gen_bump: [r8a], cross_vendor_x86: [], cross_arch_gated: [r7g, r8g, r9g]},
+     excluded: [{target: [r7i, r8i, r8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread"}, {target: [r6a, r6i], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal on x86; r7g -29.6% gated", source_url: [*mo, *od_json], verified: true}
+
+  r7g:
+    {vendor: aws_graviton, arch: arm64, class: R, generation: 7, hypervisor: nitro_v4, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.2142,
+     twins: {same_vendor_gen_bump: [r8g, r9g], cross_arch_gated: [r7a, r8a]},
+     excluded: [{target: r6g, reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal", source_url: [*mo, *od_json], verified: true}
+
+  r8i:
+    {vendor: intel, arch: x86_64, class: R, generation: 8, hypervisor: nitro_v6, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.27784,
+     twins: {same_vendor_gen_bump: [], cross_vendor_x86: [r8a], cross_arch_gated: [r8g, r9g]},
+     excluded: [{target: r8i-flex, reason: FLEX_NOT_AUTO_TWIN, detail: "0.26394, -5%"}, {target: [r7i, r6i, r7a, r6a], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal on x86; r8g -15.2% gated", source_url: [*mo, *od_json], verified: true}
+
+  r8i-flex:
+    {vendor: intel, arch: x86_64, class: R, generation: 8, flex: true, hypervisor: nitro_v6, smt: vcpu_is_thread, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.26394,
+     twins: {same_vendor_gen_bump: [r8i], cross_vendor_x86: [r8a], cross_arch_gated: [r8g, r9g]},
+     expected: "already-optimal on x86; r8g -10.7% gated", source_url: [*mo, *od_json], verified: true}
+
+  r8a:
+    {vendor: amd, arch: x86_64, class: R, generation: 8, hypervisor: nitro_v6, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.31952,
+     twins: {same_vendor_gen_bump: [], cross_vendor_x86: [], cross_arch_gated: [r8g, r9g]},
+     excluded: [{target: [r8i, r8i-flex], reason: CAPABILITY_BELOW, detail: "core -> thread"}],
+     expected: "already-optimal on x86; r8g -26.3% gated", source_url: [*mo, *od_json], verified: true}
+
+  r8g:
+    {vendor: aws_graviton, arch: arm64, class: R, generation: 8, hypervisor: nitro_v5, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.23564,
+     twins: {same_vendor_gen_bump: [r9g], cross_arch_gated: [r8a]},
+     excluded: [{target: [r6g, r7g], reason: GENERATION_DOWNGRADE}],
+     expected: "already-optimal", source_url: [*mo, *od_json], verified: true}
+
+  r9g:
+    {vendor: aws_graviton, arch: arm64, class: R, generation: 9, hypervisor: nitro_v6, smt: vcpu_is_core, local_storage: false, burstable: false, previous_generation: false, ref_price: 0.25684,
+     twins: {same_vendor_gen_bump: [], cross_arch_gated: []},
+     expected: "already-optimal", source_url: [*mo, *od_json], verified: true}
+
+  # ---------------- T: burstable (see policies.exclusions.t_family_unlimited) ----------------
+  t2:
+    vendor: intel
+    arch: x86_64
+    class: T
+    generation: 2
+    hypervisor: xen
+    smt: vcpu_is_core          # gp.html: t2.xlarge 4 cores x 1 thread
+    local_storage: false
+    burstable: true
+    previous_generation: unknown   # t2 is on the current gp.html page, not pg.html; read currentGeneration from the Price List
+    ref_price: 0.0464
+    override: {use: xen_source_override, core_to_thread_exception: needs-review, caveats_extra: [CORE_TO_THREAD_VCPU, NETWORK_BASELINE_NON_NUMERIC, T_CREDITS_CARRIED_UNCHANGED]}
+    twins:
+      same_vendor_gen_bump: [t3, t8i]
+      cross_vendor_x86: [t3a]
+      cross_arch_gated: [t4g, t9g]
+    notes: "t2.medium network 'Low to Moderate' (non-numeric). Default credit mode of t2 not verified today."
+    expected: "t3a -19% / t3 -10% (needs-review via core->thread exception); t4g -27.6% gated"
+    source_url: [*gp, *unlimited, *od_json]
+    verified: partial
+
+  t3:
+    {vendor: intel, arch: x86_64, class: T, generation: 3, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: false, burstable: true, previous_generation: false, ref_price: 0.0416,
+     override: {caveats_extra: [T_CREDITS_CARRIED_UNCHANGED]},
+     twins: {same_vendor_gen_bump: [t8i], cross_vendor_x86: [t3a], cross_arch_gated: [t4g, t9g]},
+     notes: "t3/t3a/t4g medium network 0.256/5.0 Gbps (equal). t8i credit $0.06 vs t3 $0.05.",
+     expected: "t3a -9.6% (needs-review); t4g -19% gated", source_url: [*gp, *unlimited, *od_json], verified: true}
+
+  t3a:
+    {vendor: amd, arch: x86_64, class: T, generation: 3, hypervisor: nitro_v2, smt: vcpu_is_thread, local_storage: false, burstable: true, previous_generation: false, ref_price: 0.0376,
+     override: {caveats_extra: [T_CREDITS_CARRIED_UNCHANGED]},
+     twins: {same_vendor_gen_bump: [], cross_vendor_x86: [t3, t8i], cross_arch_gated: [t4g, t9g]},
+     notes: "T3a unlimited credit price UNVERIFIED.",
+     expected: "already-optimal on x86; t4g -10.6% gated", source_url: [*gp, *od_json], verified: partial}
+
+  t4g:
+    {vendor: aws_graviton, arch: arm64, class: T, generation: 4, hypervisor: nitro_v2, smt: vcpu_is_core, local_storage: false, burstable: true, previous_generation: false, ref_price: 0.0336,
+     override: {caveats_extra: [T_CREDITS_CARRIED_UNCHANGED]},
+     twins: {same_vendor_gen_bump: [t9g], cross_arch_gated: []},
+     excluded: [{target: [t3, t3a], reason: CAPABILITY_BELOW, detail: "core -> thread (no T exception for non-Xen sources)"}, {target: t8i, reason: CAPABILITY_BELOW, detail: "t8i threads per core not fetched; treated as thread until the spec table says otherwise", verified: false}],
+     expected: "already-optimal (t9g +24%, credits $0.05 vs $0.04)", source_url: [*gp, *unlimited, *od_json], verified: true}
+
+  # ---------------- Local-disk families (policies.exclusions.local_nvme) ----------------
+  i3:
+    {vendor: intel, arch: x86_64, class: I, generation: 3, hypervisor: xen, hypervisor_note: "i3.metal is Nitro", smt: vcpu_is_thread, smt_verified: false, local_storage: {xlarge: "1 x 950 NVMe SSD"}, burstable: false, previous_generation: false, ref_price: 0.312,
+     default_status: {status: passthrough, reason: local_storage_no_clean_twin},
+     override: {use: xen_source_override},
+     twins: {local_storage_variant: [i7i], cross_arch_gated_local: [i4g, i8g], ebs_only_with_addback: [r6i]},
+     excluded: [{target: i4i, reason: LOCAL_STORAGE, detail: "i4i.xlarge 1 x 937 < i3.xlarge 1 x 950 (strict >=); also +10% price"}],
+     expected: "passthrough; r6i + gp3 950 GiB >= +14% before IOPS (Track B §3.6)",
+     source_url: [*so, *od_json], verified: partial}   # i7i per-size store not fetched
+
+  i4i:
+    {vendor: intel, arch: x86_64, class: I, generation: 4, hypervisor: nitro_v4, smt: vcpu_is_thread, smt_verified: false, local_storage: {xlarge: "1 x 937 NVMe SSD"}, burstable: false, previous_generation: false, ref_price: 0.343,
+     default_status: {status: passthrough, reason: local_storage_no_clean_twin},
+     twins: {local_storage_variant: [i7i], cross_arch_gated_local: [i8g, i4g]},
+     expected: "passthrough; i8g 0.3432 not cheaper; i7i 0.3775 dearer", source_url: [*so, *od_json], verified: partial}
+
+  d3:
+    {vendor: intel, arch: x86_64, class: D, generation: 3, hypervisor: nitro_v3, smt: vcpu_is_thread, smt_verified: false, local_storage: {xlarge: "3 x 1980 GB NVMe HDD"}, burstable: false, previous_generation: false, ref_price: 0.499,
+     default_status: {status: passthrough, reason: local_storage_no_clean_twin},
+     twins: {local_storage_variant: [], ebs_only_with_addback: [r6i]},
+     excluded: [{target: d3en, reason: LOCAL_STORAGE, detail: "different vCPU/storage shape; not a same-size twin (UNVERIFIED per size)", verified: false}],
+     notes: "Track B used 3 x 2000 HDD; the storage-optimized page says 3 x 1980 GB NVMe HDD.",
+     expected: "passthrough; r6i + st1 6,000 GiB +25% (Track B §3.6)", source_url: [*so, *od_json], verified: true}
+
+# --------------------------------------------------------------------------------------
+# Target-only families (appear as twins above; not sources in v1)
+# --------------------------------------------------------------------------------------
+target_only_families:
+  m6in:  {vendor: intel, arch: x86_64, class: M, generation: 6, hypervisor: UNVERIFIED, network_xlarge: "6.25 / 30.0 Gbps", ebs_xlarge: "3125 / 25000 Mbps, 12500 / 100000 IOPS", source_url: *gp, verified: partial}
+  m8in:  {vendor: intel, arch: x86_64, class: M, generation: 8, hypervisor: UNVERIFIED, network_xlarge: "6.25 / 30.0 Gbps", ebs_xlarge: "1250 / 10000 Mbps, 6000 / 40000 IOPS", source_url: *gp, verified: partial}
+  m6id:  {vendor: intel, arch: x86_64, class: M, generation: 6, hypervisor: nitro_v4, local_storage: {xlarge: "1 x 237 NVMe SSD"}, ref_price: 0.2373, source_url: [*gp, *od_json], verified: true}
+  m8id:  {vendor: intel, arch: x86_64, class: M, generation: 8, hypervisor: UNVERIFIED, local_storage: UNVERIFIED, source_url: *gp, verified: false}
+  m7gd:  {vendor: aws_graviton, arch: arm64, class: M, generation: 7, hypervisor: UNVERIFIED, local_storage: {xlarge: "1 x 237 NVMe SSD"}, ref_price: 0.2136, source_url: [*gp, *od_json], verified: partial}
+  c6in:  {vendor: intel, arch: x86_64, class: C, generation: 6, hypervisor: UNVERIFIED, source_url: *co, verified: false}
+  c8ine: {vendor: intel, arch: x86_64, class: C, generation: 8, hypervisor: UNVERIFIED, note: "C8ine named in the lead notes (GA 2026-04); exact family name and specs not re-fetched", source_url: *co, verified: false}
+  c6gn:  {vendor: aws_graviton, arch: arm64, class: C, generation: 6, hypervisor: nitro_v4, source_url: *co, verified: true}
+  c7gn:  {vendor: aws_graviton, arch: arm64, class: C, generation: 7, hypervisor: nitro_v5, source_url: *co, verified: true}
+  c6id:  {vendor: intel, arch: x86_64, class: C, generation: 6, hypervisor: nitro_v4, source_url: *co, verified: true}
+  c6gd:  {vendor: aws_graviton, arch: arm64, class: C, generation: 6, hypervisor: nitro_v2, source_url: *co, verified: true}
+  c7gd:  {vendor: aws_graviton, arch: arm64, class: C, generation: 7, hypervisor: nitro_v4, source_url: *co, verified: true}
+  c8gd:  {vendor: aws_graviton, arch: arm64, class: C, generation: 8, hypervisor: nitro_v5, source_url: *co, verified: true}
+  r6in:  {vendor: intel, arch: x86_64, class: R, generation: 6, hypervisor: UNVERIFIED, source_url: *mo, verified: false}
+  r8in:  {vendor: intel, arch: x86_64, class: R, generation: 8, hypervisor: UNVERIFIED, note: "R8in named in the lead notes (GA 2026-04)", source_url: *mo, verified: false}
+  r6id:  {vendor: intel, arch: x86_64, class: R, generation: 6, hypervisor: nitro_v4, source_url: *mo, verified: true}
+  r8id:  {vendor: intel, arch: x86_64, class: R, generation: 8, hypervisor: UNVERIFIED, source_url: *mo, verified: false}
+  r6gd:  {vendor: aws_graviton, arch: arm64, class: R, generation: 6, hypervisor: nitro_v2, source_url: *mo, verified: true}
+  r7gd:  {vendor: aws_graviton, arch: arm64, class: R, generation: 7, hypervisor: nitro_v4, source_url: *mo, verified: true}
+  r8gd:  {vendor: aws_graviton, arch: arm64, class: R, generation: 8, hypervisor: nitro_v5, source_url: *mo, verified: true}
+  t8i:   {vendor: intel, arch: x86_64, class: T, generation: 8, hypervisor: nitro_v6, burstable: true, ref_price_medium: 0.04992, credit_usd_per_vcpu_hour: 0.06, smt: UNVERIFIED, source_url: [*gp, *od_pricing, *od_json], verified: partial}
+  t9g:   {vendor: aws_graviton, arch: arm64, class: T, generation: 9, hypervisor: nitro_v6, burstable: true, ref_price_medium: 0.04166, credit_usd_per_vcpu_hour: 0.05, smt: vcpu_is_core, source_url: [*gp, *od_pricing, *od_json], verified: true}
+  i4g:   {vendor: aws_graviton, arch: arm64, class: I, generation: 4, hypervisor: nitro_v4, source_url: *so, verified: true}
+  i7i:   {vendor: intel, arch: x86_64, class: I, generation: 7, hypervisor: nitro_v4, ref_price: 0.3775, local_storage: UNVERIFIED, source_url: [*so, *od_json], verified: partial}
+  i8g:   {vendor: aws_graviton, arch: arm64, class: I, generation: 8, hypervisor: nitro_v5, ref_price: 0.3432, local_storage: {xlarge: "1 x 937 NVMe SSD"}, source_url: [*so, *od_json], verified: true}
+  d3en:  {vendor: intel, arch: x86_64, class: D, generation: 3, hypervisor: nitro_v3, source_url: *so, verified: true}

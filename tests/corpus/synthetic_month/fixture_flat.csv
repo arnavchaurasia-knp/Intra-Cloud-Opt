@@ -1,0 +1,35 @@
+Service,Region,Custom Usage Type,Description,Usage Quantity,Cost ($)
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m5.xlarge,$0.192 per On Demand Linux m5.xlarge Instance Hour,1460,280.32
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m5.xlarge,SavingsPlanNegation used by AccountId : 111122223333 and UsageSku : SYNTHSKU0001,-730,-140.16
+Savings Plans for AWS Compute usage,Global,ComputeSP:1yrNoUpfront,1 year No Upfront Compute Savings Plan (synthetic description),730,98.11
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m6g.xlarge,$0.154 per On Demand Linux m6g.xlarge Instance Hour,730,112.42
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:t3.medium,$0.0416 per On Demand Linux t3.medium Instance Hour,730,30.37
+Amazon Elastic Compute Cloud,US East (N. Virginia),CPUCredits:t3,$0.05 per vCPU-Hour of T3 CPU Credits (synthetic description),120,6.00
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m5d.xlarge,$0.226 per On Demand Linux m5d.xlarge Instance Hour,730,164.98
+Amazon Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m5.xlarge,$0.376 per On Demand Windows m5.xlarge Instance Hour,730,274.48
+Amazon Elastic Compute Cloud,US East (N. Virginia),EBS:VolumeUsage.gp2,$0.10 per GB-month of General Purpose SSD (gp2) provisioned storage - US East (Northern Virginia),2450,245.00
+Amazon Elastic Compute Cloud,US East (N. Virginia),EBS:VolumeUsage.gp3,$0.08 per GB-month of General Purpose (gp3) provisioned storage - US East (Northern Virginia),500,40.00
+Amazon Elastic Compute Cloud,US East (N. Virginia),EBS:SnapshotUsage,$0.05 per GB-Month of snapshot data stored - US East (Northern Virginia),500,25.00
+Amazon Elastic Compute Cloud,US East (N. Virginia),EBS:VolumeUsage.gp3a,Synthetic adaptive-volume storage line (usage-type string invented; real code UNVERIFIED),400,32.00
+Amazon Relational Database Service,US East (N. Virginia),InstanceUsage:db.m5.large,$0.178 per RDS db.m5.large Single-AZ instance hour (or partial hour) running PostgreSQL (synthetic; rate ILLUSTRATIVE),730,129.94
+Amazon Relational Database Service,US East (N. Virginia),ExtendedSupport:Yr1-Yr2:PostgreSQL12,$0.100 per vCPU-hour RDS Extended Support PostgreSQL 12 Year 1-2 (synthetic description),1460,146.00
+Amazon Relational Database Service,US East (N. Virginia),RDS:GP2-Storage,$0.115 per GB-month of provisioned GP2 storage running PostgreSQL (synthetic; rate ILLUSTRATIVE),200,23.00
+Amazon ElastiCache,US East (N. Virginia),NodeUsage:cache.r7g.large,$0.1752 per Redis OSS cache.r7g.large node-hour (synthetic description),730,127.90
+Amazon Elastic Compute Cloud,US East (N. Virginia),NatGateway-Hours,$0.045 per NAT Gateway Hour,730,32.85
+Amazon Elastic Compute Cloud,US East (N. Virginia),NatGateway-Bytes,$0.045 per GB Data Processed by NAT Gateways,500,22.50
+AWS Data Transfer,US East (N. Virginia),DataTransfer-Out-Bytes,$0.090 per GB - first 10 TB / month data transfer out beyond the global free tier (synthetic),1000,90.00
+AWS Data Transfer,US East (N. Virginia),DataTransfer-Regional-Bytes,$0.010 per GB - regional data transfer - in/out/between EC2 AZs or using elastic IPs or ELB (synthetic),2000,20.00
+Amazon Virtual Private Cloud,US East (N. Virginia),PublicIPv4:InUseAddress,$0.005 per In-use public IPv4 address per hour,1460,7.30
+Amazon Virtual Private Cloud,US East (N. Virginia),PublicIPv4:IdleAddress,$0.005 per Idle public IPv4 address per hour,730,3.65
+Amazon Simple Storage Service,US East (N. Virginia),TimedStorage-ByteHrs,$0.023 per GB - first 50 TB / month of storage used (synthetic; rate ILLUSTRATIVE),1000,23.00
+Amazon Simple Storage Service,US East (N. Virginia),Requests-Tier1,"$0.005 per 1,000 PUT, COPY, POST, or LIST requests (synthetic; rate ILLUSTRATIVE)",1000000,5.00
+AmazonCloudWatch,US East (N. Virginia),DataProcessing-Bytes,$0.50 per GB custom log data ingested (synthetic),20,10.00
+AmazonCloudWatch,US East (N. Virginia),CW:MetricMonitorUsage,"$0.30 per metric-month - first 10,000 metrics (synthetic; rate ILLUSTRATIVE)",10,3.00
+AWS Lambda,US East (N. Virginia),Lambda-GB-Second,AWS Lambda - Total Compute - US East (Northern Virginia) (synthetic),1200000,20.00
+AWS Lambda,US East (N. Virginia),Request,AWS Lambda - Total Requests (synthetic; rate ILLUSTRATIVE),2000000,0.40
+AWS Support (Business),Global,Dollar,AWS Support (Business) monthly charge (synthetic amount),1,100.00
+Example SaaS Listing (synthetic Marketplace product),Global,SoftwareUsage:Subscription,Example SaaS Listing monthly subscription (synthetic),1,29.00
+Amazon Elastic Compute Cloud,Global,,Tax for product code AmazonEC2 (synthetic),0,45.00
+Amazon Relational Database Service,Global,,Tax for product code AmazonRDS (synthetic),0,10.00
+Amazon Elastic Compute Cloud,Global,,AWS Promotional Credit (synthetic),0,-50.00
+Amazon Elastic Compute Cloud,Global,,Synthetic negotiated program discount (illustrates an EDP/private-rate style Discount line),0,-20.00
