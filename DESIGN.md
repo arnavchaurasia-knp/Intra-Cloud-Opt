@@ -27,10 +27,6 @@ any rate (D-PRICING-TRUTH).
 - **Part 4. Draft files that stay in the repo** (pointers)
 - **Part 5. Open questions, by who can answer**
 
-Not included: the two research-agent launch prompts (`CLOUD_AGENT_PROMPT.md`,
-`RESEARCH_BRIEF.md`). The research is done and their content is the plan above. They remain
-in git history (commit 8a91c22).
-
 ---
 
 ## Part 1. Plan
@@ -789,7 +785,7 @@ Retrieval: all `[VERIFIED …]` pages fetched 2026-12-09 (several served from AW
 - F23 The official Cost Explorer CSV is the chart dataset: **costs as columns, time as rows**, grouped by one dimension (service, usage type, region, …). `[VERIFIED https://docs.aws.amazon.com/cost-management/latest/userguide/ce-download-csv.html; https://docs.aws.amazon.com/cost-management/latest/userguide/ce-table.html, 2026-12-09]` `[INFERENCE]` It is **not** the 6-column `Service, Region, Custom Usage Type, Description, Usage Quantity, Cost ($)` shape.
 - F24 The Bills page "Download all to CSV" was **removed 2025-11-01**. Previously configured eCSV continues to S3; new reports go through Data Exports. `[VERIFIED https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/getting-viewing-bill.html, 2026-12-09]` The monthly report has one line per product + usage type + operation, management account only. `[VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/monthly-report.html, 2026-12-09]` `[INFERENCE]` The 6-column shape's provenance and its cost basis (unblended vs amortized vs net) are **unknown**. This is the biggest open risk for L1 inputs.
 
-#### 3. Field-by-field mapping (Appendix C draft)
+#### 3. Field-by-field mapping (the draft `ResourceUsage` draft)
 
 Legend: CUR2 = Data Exports CUR 2.0 column. `product.X` = key in the CUR 2.0 product map, with the key spelling **UNVERIFIED** (F3). Flat = 6-column CSV.
 
@@ -804,7 +800,7 @@ Legend: CUR2 = Data Exports CUR 2.0 column. `product.X` = key in the CUR 2.0 pro
 | `current_effective_cost` | `lineItem/UnblendedCost`, `NetUnblendedCost`, reservation/SP columns | `line_item_unblended_cost`, `line_item_net_unblended_cost`, `reservation_effective_cost`, `savings_plan_savings_plan_effective_cost` | `Cost ($)` = **basis unknown** | never | Split into `unblended_cost`, `amortized_cost`, `net_amortized_cost`, `cost_basis_of_input`. Recipe in §4. |
 | `public_on_demand_cost` | `pricing/publicOnDemandCost`, `publicOnDemandRate` | `pricing_public_on_demand_cost/_rate` | none; reconstruct from the `$x per On Demand …` text in Description × qty `[INFERENCE]`, or Price List | null on fees/tax/credits; Spot **UNVERIFIED** | Tiered SKUs show the highest-tier rate (verified) → overstates OD for tiered services. Use with care outside EC2/RDS/EBS. |
 | `pricing_model` | `lineItem/LineItemType`, `pricing/term`, usage-type code | `line_item_line_item_type`, `pricing_term`, code | usage-type code (`SpotUsage`, `HeavyUsage`) + Description words ("On Demand", "Reserved", "Savings Plan") `[INFERENCE]` | — | Enum: `on_demand`, `reserved`, `savings_plan`, `spot`, `dedicated_host`, `capacity_reservation_unused`, `commitment_fee`, `not_usage`. |
-| `od_basis` | computed | computed | computed (mostly `amortized_fallback`) | never | The draft lists `reconstructed`; Part 2 says cur-web uses `reconstructed_resolved`. **Align names.** |
+| `od_basis` | computed | computed | computed (mostly `amortized_fallback`) | never | The draft lists `reconstructed`; the cur-web digest says cur-web uses `reconstructed_resolved`. **Align names.** |
 | `sp_ri_discount_pct` | per ARN: `reservation/ReservationARN` / `savingsPlan/SavingsPlanARN` | `reservation_reservation_a_r_n` / `savings_plan_savings_plan_a_r_n` | none → portfolio default | null if not covered | Per ARN = 1 − Σeffective / Σpublic_OD over that ARN's covered rows. |
 | `arch` | `product/physicalProcessor` (+ spec table) | `product.physical_processor` (+ spec table) | spec table by instance type | unknown allowed | **Not** `processorArchitecture` (F19). Spec table first; `[INFERENCE]` "Graviton" substring in physicalProcessor as a cross-check. |
 | `arch_compatible` | — | — | — | default `unknown` | External assertion only (D-GATE). |
@@ -837,7 +833,7 @@ All parse rules below are `[INFERENCE]` patterns built on the verified code list
    - Pattern: `^(?P<fam>[a-z]+\d+[a-z-]*)\.(?P<size>nano|micro|small|medium|large|\d*xlarge|metal(?:-\d+xl)?)$`.
    - Exceptions must be special-cased: `u-*tb1`, `mac*` (`mac2*` = Apple silicon), `*-flex`, `a1` (Graviton without a `g`), and `g5g` (GPU + Graviton).
    - **Arch from the spec table, not from regex letters.**
-4. **EC2 OS/licence.** Operation regex `^RunInstances(?::(?P<code>[0-9a-z]{4}))?(?::SV\d+)?$`, then map the code using the verified table (`:0002` Windows, `:0010` RHEL, `:0006` Win+SQL Std, …). A missing code means Linux/UNIX. A `:SV###` suffix means Spot. **Flat input has no operation**, so match Description against `per On Demand (?P<os>.+?) (?P<it>[a-z0-9-]+\.[a-z0-9]+) Instance Hour` (from the brief's example). AWS warns that description text changes → if it fails to parse, confidence ≤ `needs-review`.
+4. **EC2 OS/licence.** Operation regex `^RunInstances(?::(?P<code>[0-9a-z]{4}))?(?::SV\d+)?$`, then map the code using the verified table (`:0002` Windows, `:0010` RHEL, `:0006` Win+SQL Std, …). A missing code means Linux/UNIX. A `:SV###` suffix means Spot. **Flat input has no operation**, so match Description against `per On Demand (?P<os>.+?) (?P<it>[a-z0-9-]+\.[a-z0-9]+) Instance Hour` (from the example description). AWS warns that description text changes → if it fails to parse, confidence ≤ `needs-review`.
 5. **EBS** (codes verified in `_verified-so-far`):
    - `^EBS:VolumeUsage(?:\.(?P<vt>gp2|gp3|io1|io2|piops|st1|sc1))?$`: `piops` = io1, bare = magnetic.
    - `^EBS:VolumeP-IOPS\.(gp3|io2|piops)(?:\.tier[23])?$` and `^EBS:VolumeP-Throughput\.gp3$`.
@@ -1337,7 +1333,7 @@ The effort scale follows D-EFFORT. Confidence: A = automatic, S = safe, R = need
 #### 7. Impact on the plan
 
 - **AGENTS.md §4 "EC2 generation bumps… usually cheaper/hr": CONTRADICTED** for same-size Intel and Graviton generations (§3.2). Reframe it as "previous-gen exit + vendor switch (AMD 6th gen) + Graviton". Keep "newest gen" only as a tie-break among equal prices.
-- **§4 "gp2→gp3 nearly always cheaper": CONFIRMED and sharpened.** Never more expensive at equal sustained performance in us-east-1. There is a lower savings bound of ≈5% for flat bills. Refines Part 3 tension #1: on a flat bill, `safe` with a band; with per-volume sizes, `automatic`.
+- **§4 "gp2→gp3 nearly always cheaper": CONFIRMED and sharpened.** Never more expensive at equal sustained performance in us-east-1. There is a lower savings bound of ≈5% for flat bills. Refines tension #1: on a flat bill, `safe` with a band; with per-volume sizes, `automatic`.
 - **D-IDEMPOTENT: REFINED.** gp3 and the latest gens are no longer trivially optimal (gp3a, AMD/flex). "Already optimal" must mean "no cheaper *valid* twin by Price List".
 - **D-EFFORT defaults: CONTRADICTED by AWS's own COH scale** (EBS Low, EC2 Medium/High, Graviton High/Very High). Decide whether to align with it or document why not.
 - **D-PRICING-TRUTH: CONFIRMED and extended.** Two new trap classes:
@@ -1861,7 +1857,7 @@ Effort uses D-EFFORT; confidence uses D-CONFIDENCE. "Gate" = must pass or the tw
   6. region;
   7. capability.
 - Arch is *not* a customer-workload gate for managed RDS (AWS runs the engine). The version gate replaces it, so the `arch_compatible` default should not block RDS Graviton. Effort stays `medium` per Cost Optimization Hub.
-- **D-IR (Appendix C):** add these fields:
+- **D-IR (the draft `ResourceUsage`):** add these fields:
   - `engine_major_version` (nullable; derivable only from ES lines or customer input);
   - `deployment_option` (Single-AZ / Multi-AZ instance / Multi-AZ cluster);
   - `licence_component_cost` (unbundled SQL Server/Oracle);
@@ -2155,7 +2151,7 @@ Score = savings x safety x detectability-from-CUR-only (H/M/L). Price figures on
 
 Highest value-for-credibility ordering for a bill-only v1 (`[OPINION]`): public IPv4/idle EIP, Extended Support flag, Valkey, Aurora I/O-Optimized check, then NAT as advisory. These are detectable from line items alone, mostly reversible, and not what a "gp3/Graviton" competitor demo leads with.
 
-Note on "gp3->gp3a" from the brief: gp3a is a new type per AWS docs; moving a *gp3* volume to gp3a is not like-for-like (billing model and baseline differ), so it must be advisory with an explicit used-vs-provisioned input, never a twin. `[INFERENCE]`
+Note on "gp3->gp3a" in the request: gp3a is a new type per AWS docs; moving a *gp3* volume to gp3a is not like-for-like (billing model and baseline differ), so it must be advisory with an explicit used-vs-provisioned input, never a twin. `[INFERENCE]`
 
 #### 8. Impact on the plan
 
@@ -2184,7 +2180,7 @@ Effort-scale mismatch `[VERIFIED coh-optimization-strategies, 2026-12-09]`: COH 
 
 #### 10. Sources
 
-Retrieval stamps are WebFetch stored-copy timestamps where given; all treated as read on 2026-12-09 per brief.
+Retrieval stamps are WebFetch stored-copy timestamps where given; all treated as read on 2026-12-09 as instructed.
 
 - S1 https://docs.aws.amazon.com/cost-management/latest/userguide/coh-optimization-strategies.html (stamp 2026-12-04)
 - S2 https://docs.aws.amazon.com/cost-management/latest/userguide/coh-savings-estimation.html (stamp unknown)
@@ -2265,8 +2261,8 @@ Cross-file: D rank 12 (gp3a) agrees with B; D "automatic needs CUR resource-leve
 > **Correction (independent check, 2026-12-09):** the gp2 to gp3 figures in this file were computed at $0.06 per MiB/s-month. The us-east-1 rate is $0.04, so the "334-375 GiB costs more" band and the "6-9% on large volumes" figure do not hold there; trust Track B (loss case only when matching the 250 MiB/s burst on 171-249 GiB volumes). Redis OSS to Valkey is minimal-downtime, not zero-downtime. See "Independent verification notes" at the end.
 
 
-Scope: critique of Appendix A (AGENTS.md), Appendix B (interface stub), Appendix C (draft `ResourceUsage`),
-Appendix D (anchors) and the cur-web digest (Part 2), as a skeptical staff engineer. Date: 2026-12-09.
+Scope: critique of AGENTS.md, the interface stub, the draft `ResourceUsage`,
+The anchors example and the cur-web digest, as a skeptical staff engineer. Date: 2026-12-09.
 Facts come from `_verified-so-far.md` (fetched 2026-12-09) plus two RI pages fetched today. Everything else
 is tagged `[INFERENCE]` / `[OPINION]` or `UNVERIFIED`.
 
@@ -2274,7 +2270,7 @@ is tagged `[INFERENCE]` / `[OPINION]` or `UNVERIFIED`.
 
 #### 1. Summary
 
-1. The blueprint is built around per-resource CUR thinking. The most common input, the 6-column flat CSV, has no resource, no date, no account, no unit and no cost-basis column. About half of Appendix C cannot be filled from it, and four D-* decisions (D-PRICING, D-IDEMPOTENT, D-BUNDLE for EBS, D-CONFIDENCE) quietly fail on it.
+1. The blueprint is built around per-resource CUR thinking. The most common input, the 6-column flat CSV, has no resource, no date, no account, no unit and no cost-basis column. About half of the draft `ResourceUsage` cannot be filled from it, and four D-* decisions (D-PRICING, D-IDEMPOTENT, D-BUNDLE for EBS, D-CONFIDENCE) quietly fail on it.
 2. Pipeline 3 contradicts D-PRICING. EC2 Instance SPs and Standard RIs are family-locked, so the discount on a covered `m5` does not move to `m7i`/`m7g`. A "discounted twin" either crosses bases or invents a rate.
 3. "gp3 = optimal" and "m7g = already optimal" are out of date: gp3a/io2a, m8i/m8a, Graviton5 m9g. D-IDEMPOTENT and D-FRESHNESS pull against each other.
 4. "gp2→gp3 is always cheaper, effort none, automatic" holds only if you **don't** match gp2's throughput and IOPS. With the official example rates, matched gp3 costs **more** than gp2 for 334–375 GiB volumes. For large volumes the saving drops to about 6–9%, not 20%.
@@ -2295,23 +2291,23 @@ is tagged `[INFERENCE]` / `[OPINION]` or `UNVERIFIED`.
 | C1 | **Pipeline 3 vs D-PRICING.** §2: Pipeline 3 is "same as 1/2 but on the committed/effective basis (SP/RI ↔ SP/RI), never crossed". But a Standard RI can only change size "within the same instance family and generation"; AWS says you "can't modify a Reserved Instance from T2 to M2 or from T2 to T3". An EC2 Instance SP covers "one family in one region". Move a covered `m5` to `m7i` and its current effective rate no longer exists, so the twin's "effective" price can only be (a) OD, which crosses bases, or (b) a hypothetical new commitment, which is an invented rate and conflicts with `amortized_fallback`'s "no rate invented". The Database SP covers "Gen 7 and newer instances only", so a gen bump can **gain** commitment eligibility it didn't have. Only Compute SP (and Convertible RI via exchange) carries over. | §2, D-PRICING, §10 "Reuse the od_basis policy wholesale" | [VERIFIED https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ri-modifying.html, 2026-12-09; https://aws.amazon.com/savingsplans/faq/, 2026-12-09; https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/reserved-instances-types.html, 2026-12-09] + [INFERENCE] |
 | C2 | **D-IDEMPOTENT vs reality and D-FRESHNESS.** "Already gp3, already m7g → already optimal". gp3a exists, and AWS guidance says >1.5 TiB or >250 GiB unused → gp3a. m8g and Graviton5 m9g exist. So "already optimal" is a function of *today's* rule set, not a fixed property. D-FRESHNESS ("notice new generations") guarantees re-nagging next month, which D-IDEMPOTENT forbids. | D-IDEMPOTENT, D-FRESHNESS, §8.5 | [VERIFIED https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html, 2026-12-09; https://aws.amazon.com/about-aws/whats-new/2026/06/ec2-m9g-m9gd-instances-graviton5-processors-available, 2026-12-09] |
 | C3 | **D-FRESHNESS vs D-PRICING-TRUTH.** D-FRESHNESS: "rates sourced from the AWS Price List API, not a hand-maintained table". D-PRICING-TRUTH: "the official page wins over catalog… Pin rates with the source URL in a comment", which is a hand-maintained table. AWS confirms that the pricing page wins over the price list file. Two sources of truth, and no rule for which one the engine reads at runtime. | D-FRESHNESS, D-PRICING-TRUTH, §12 | [VERIFIED https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/price-changes.html, 2026-12-09] |
-| C4 | **gp2→gp3 confidence.** §4 says effort `none`. The Appendix B comment says `AUTOMATIC  # just do it (gp2 -> gp3)`. Appendix D says `default_confidence: "automatic"`. Part 3 #1 (working position) says `safe` on flat input. Three places, two answers. | §4, App. B, App. D, Part 3 #1 | [INFERENCE] |
+| C4 | **gp2→gp3 confidence.** §4 says effort `none`. The the interface stub comment says `AUTOMATIC  # just do it (gp2 -> gp3)`. The anchors example says `default_confidence: "automatic"`. tension #1 (working position) says `safe` on flat input. Three places, two answers. | §4, App. B, App. D, tension #1 | [INFERENCE] |
 | C5 | **Effort scale vs AWS's own tool.** The blueprint gives gp2→gp3 `none`, gen bump `low` and Graviton `medium`. Cost Optimization Hub gives EBS upgrade Low, EC2 upgrade without hypervisor change Medium (with change High), and Graviton High / Very high. Finance will see our numbers next to AWS's and conclude we understate effort. | §4, App. B, App. D | [VERIFIED https://docs.aws.amazon.com/cost-management/latest/userguide/coh-optimization-strategies.html, 2026-12-09] |
-| C6 | **D-GATE vs D-CONFIDENCE.** "A candidate is either a valid twin or it is not emitted." Yet `NEEDS_REVIEW  # Graviton, anything workload-dependent` is emitted. If validity depends on the workload, it wasn't proven, so the gate is soft. Either needs-review twins are "valid" (and the label is cosmetic) or the gate lets unproven twins through. Also, cur-web's PERFECT/EQUIVALENT/COMPROMISE tiering (Part 2) is a graded scheme the blueprint says it borrows, which sits awkwardly with "gate, not score". | §3.1, D-GATE, D-CONFIDENCE, App. B | [INFERENCE] |
+| C6 | **D-GATE vs D-CONFIDENCE.** "A candidate is either a valid twin or it is not emitted." Yet `NEEDS_REVIEW  # Graviton, anything workload-dependent` is emitted. If validity depends on the workload, it wasn't proven, so the gate is soft. Either needs-review twins are "valid" (and the label is cosmetic) or the gate lets unproven twins through. Also, cur-web's PERFECT/EQUIVALENT/COMPROMISE tiering (the cur-web digest) is a graded scheme the blueprint says it borrows, which sits awkwardly with "gate, not score". | §3.1, D-GATE, D-CONFIDENCE, App. B | [INFERENCE] |
 | C7 | **Arch rule, two versions.** §3 says `arch` "must match source unless arch_compatible=true" (both directions). The stub's `arch_gate_ok` returns `True` for ARM→x86 with a comment that it is "not gated here". | §3, App. B | [INFERENCE] |
 | C8 | **D-ENGINE vs §9 and §3.** D-ENGINE: "If built standalone and 'unified later', unification never happens cleanly". §3: `aws_to_gcp` refactored "LATER… Until then it stays in cur-web". §9 step 5 does exactly what D-ENGINE says fails. | D-ENGINE, §3, §9 | [INFERENCE] |
-| C9 | **"Almost the entire pipeline is reused" vs Part 2.** §1: "The only new work is pointing the candidate generator at AWS targets". §10: the sizer "IS the twin-finder core. Swap GCP family tables". Part 2 says the sizer is an 11.8k-line GCP-coupled file and the plan is a *new* generator. Also, cur-web's Mapping, Review and Outlier-triage phases are LLM sub-agents, so "reuse the pipeline" and "deterministic v1" can't both hold for phases 2, 3 and 5. | §1, §10, Part 2 | [INFERENCE] |
+| C9 | **"Almost the entire pipeline is reused" vs the cur-web digest.** §1: "The only new work is pointing the candidate generator at AWS targets". §10: the sizer "IS the twin-finder core. Swap GCP family tables". The cur-web digest says the sizer is an 11.8k-line GCP-coupled file and the plan is a *new* generator. Also, cur-web's Mapping, Review and Outlier-triage phases are LLM sub-agents, so "reuse the pipeline" and "deterministic v1" can't both hold for phases 2, 3 and 5. | §1, §10, the cur-web digest | [INFERENCE] |
 | C10 | **Pipeline 1 is undefined.** "Global cheapest valid twin (ignores availability)". Pricing is "region-keyed" (§1). A twin not offered in the region has no price there, so P1 must take a price from another region, and that is the cross-region move §7 says is advisory only. | §2, §7 | [INFERENCE] |
 | C11 | **Statuses are per resource, but there are three pipelines.** D-COVERAGE has one status per resource. A row can be `optimized` in P1, `passthrough(not offered in region)` in P2 and "commitment stranded" in P3. The §7 column set has one `status` column. | D-COVERAGE, §7 | [INFERENCE] |
 | C12 | **D-NOISE vs D-COVERAGE.** Rows "filtered" by the threshold must still be counted in the 100%. There is no status for "twin exists, saving below threshold". The anchor has both `absolute_usd_per_month: 1.0` and `percent_of_current: 0.5`, and AND/OR is undefined. | D-NOISE, D-COVERAGE, App. D | [INFERENCE] |
 | C13 | **D-ANCHORS `compute` vs `display`.** If `compute=false`, what status do rows of that dimension get? Is the run's total savings computed over displayed or computed dimensions? If gp2→gp3 is computed but not displayed, does the headline include it? Different answers make two reports of the same bill disagree. | D-ANCHORS, App. D | [INFERENCE] |
 | C14 | **Effort enum covers cases that are never recommended.** `HIGH = "high"  # region move, cross-engine`. Region moves are "advisory, not a recommendation" (§7) and RDS twins "stay within the same engine" (§8.3). Meanwhile Redis OSS → Valkey **is** a cross-engine move that AWS documents as zero-downtime in-place. | App. B, §7, §8.3 | [VERIFIED https://aws.amazon.com/elasticache/pricing/, 2026-12-09] + [INFERENCE] |
-| C15 | **Free-text proof vs inherited policy.** Part 2 says the customer-facing note text "must never be read to make decisions — decisions use structured fields". Yet `perf_equivalence_basis: str`, `caveats: list[str]` and `addback_components: list[str]` are free text, and the "proof" (§0, §3) is a sentence. | App. B, Part 2 | [INFERENCE] |
+| C15 | **Free-text proof vs inherited policy.** The cur-web digest says the customer-facing note text "must never be read to make decisions — decisions use structured fields". Yet `perf_equivalence_basis: str`, `caveats: list[str]` and `addback_components: list[str]` are free text, and the "proof" (§0, §3) is a sentence. | App. B, the cur-web digest | [INFERENCE] |
 | C16 | **Provenance layering.** `Twin` carries `pricing_basis`, `priced_as_of`, `source_pricing_url`, but the docstring says "Ranking by price happens downstream", so the generator does not price. Defaults are `""`, which means "never emit a number without its provenance" (§12) is violated silently by default. | App. B, §5, §12 | [INFERENCE] |
-| C17 | **`od_basis` enum drift.** Appendix C lists `reconstructed`. Part 2 / cur-web uses `reconstructed_resolved`. Small, but it is exactly what breaks a "reuse wholesale" port. | App. C, Part 2 | [INFERENCE] |
-| C18 | **`arch` source.** Appendix C maps `arch` to `product/processorArchitecture`. The verified product-column docs show only "32-bit"/"64-bit" sample values, not x86 vs Arm. Arch must come from an instance-type table (cur-web `ec2-instance-types.json` has `arch`). | App. C | [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/product-columns.html, 2026-12-09] |
+| C17 | **`od_basis` enum drift.** The draft `ResourceUsage` lists `reconstructed`. cur-web uses `reconstructed_resolved`. Small, but it is exactly what breaks a "reuse wholesale" port. | draft ResourceUsage, cur-web digest | [INFERENCE] |
+| C18 | **`arch` source.** The draft `ResourceUsage` maps `arch` to `product/processorArchitecture`. The verified product-column docs show only "32-bit"/"64-bit" sample values, not x86 vs Arm. Arch must come from an instance-type table (cur-web `ec2-instance-types.json` has `arch`). | App. C | [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/product-columns.html, 2026-12-09] |
 
-##### 2.2 Appendix C, field by field, against the flat 6-column CSV
+##### 2.2 the draft `ResourceUsage`, field by field, against the flat 6-column CSV
 
 Input columns: `Service, Region, Custom Usage Type, Description, Usage Quantity, Cost ($)`. There is no date, account, unit, resource ID, line-item type or cost-type column.
 
@@ -2327,11 +2323,11 @@ Input columns: `Service, Region, Custom Usage Type, Description, Usage Quantity,
 | `public_on_demand_cost` | quantity × rate parsed from `Description` ("$0.616 per On Demand Linux…") | Fragile | Deterministic, but AWS warns against parsing description text programmatically. Tiered SKUs and free tier make quantity × rate wrong. Unknown what the description says on SP-covered usage. Needs a parser with a versioned regex set and **fail-closed** behaviour (no parse → `amortized_fallback`, never a guess). |
 | `pricing_model` | usage type (`SpotUsage`, `HeavyUsage`) + description ("On Demand", "Reserved") | Partial | SP coverage is probably invisible on a flat row. UNVERIFIED. Missing values in the enum: `dedicated_host`, `capacity_reservation`, `free_tier`, `credit`/`refund`/`tax` (not-a-resource). |
 | `od_basis` | computed | Degrades | On flat input it is effectively always `reconstructed_*` or `amortized_fallback`. The "single most important reuse" (§1) mostly runs in its weakest mode on the most common input. |
-| `sp_ri_discount_pct` | none | **No** | Appendix C says "Per-SP/RI granularity, NOT bill-wide avg", which flat input cannot give. Only portfolio defaults are left (`0.38/0.52/0.30/0.70` from cur-web config). Those are UNVERIFIED assumptions, not AWS facts, and must be labelled as such on every Pipeline-3 number. |
+| `sp_ri_discount_pct` | none | **No** | The draft `ResourceUsage` says "Per-SP/RI granularity, NOT bill-wide avg", which flat input cannot give. Only portfolio defaults are left (`0.38/0.52/0.30/0.70` from cur-web config). Those are UNVERIFIED assumptions, not AWS facts, and must be labelled as such on every Pipeline-3 number. |
 | `arch` | instance-type table lookup | Yes, when an instance type parses | Not `processorArchitecture` (C18). Needs an `unknown` value for rows without an instance type. |
 | `arch_compatible` | **nothing** | **No** | See 2.5. On flat input there is not even a resource to attach the assertion to. |
 | `vcpus`, `memory_gb` | instance-type table | Yes | The table must be refreshed for m8*/m9g (D-FRESHNESS). |
-| `attached_storage` | instance-type table | Partial | cur-web's `ec2-instance-types.json` has "vcpus, ram_gb, arch, chip" and **no storage** (Part 2). CUR `product/storage` has it ("1 x 900 NVMe SSD", "EBS Only"), so the table must be extended. [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/product-columns.html, 2026-12-09] |
+| `attached_storage` | instance-type table | Partial | cur-web's `ec2-instance-types.json` has "vcpus, ram_gb, arch, chip" and **no storage** (the cur-web digest). CUR `product/storage` has it ("1 x 900 NVMe SSD", "EBS Only"), so the table must be extended. [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/product-columns.html, 2026-12-09] |
 | `baseline_iops`, `baseline_throughput` | none | **No (EBS)** | gp2 IOPS is 3/GiB **per volume**. An aggregate GB-month gives no volume count or size distribution. |
 | `engine` | parse RDS usage type / description | Partial | RDS usage-type and operation engine codes are only third-party sourced, so UNVERIFIED (per `_verified-so-far`). **Engine version** is absent from both flat CSV and the product columns, yet Graviton RDS eligibility depends on minimum minor versions. Extended Support usage rows imply an old major version only. [VERIFIED https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.Support.html, 2026-12-09] |
 | `license` | description text ("Windows", "RHEL", "SQL Std") | Partial | The operation codes (`RunInstances:0002`, `:0800` BYOL…) are not in the flat CSV, and BYOL vs license-included is ambiguous from text. [VERIFIED https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/billing-info-fields.html, 2026-12-09] |
@@ -2404,7 +2400,7 @@ The 20% headline holds only if you **don't** provision gp3 to gp2's throughput a
 
 | # | Missing decision | Why it matters | Tag |
 |---|---|---|---|
-| M1 | **Time grain and partial months.** Flat CSV has no date. CUR can be hourly/daily/monthly. Part 2's scope rule: "never ask the user to pick a month". So is the output "$ over the input period" or "$/month"? How do you normalise multi-month files? | Every savings figure carries a unit. | [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html, 2026-12-09] + [INFERENCE] |
+| M1 | **Time grain and partial months.** Flat CSV has no date. CUR can be hourly/daily/monthly. The cur-web digest's scope rule: "never ask the user to pick a month". So is the output "$ over the input period" or "$/month"? How do you normalise multi-month files? | Every savings figure carries a unit. | [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html, 2026-12-09] + [INFERENCE] |
 | M2 | **Multi-account.** Flat CSV has no account column. A member-account CUR export "contains only its own data". Who owns a rec? Does arch_compatible apply per account? Do SP/RI sharing effects across accounts get counted? | Actionability; Pipeline 3 correctness. | [VERIFIED https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html, 2026-12-09] |
 | M3 | **Currency.** The header says `Cost ($)`. cur-web has "currency detection". The Price List is in USD (UNVERIFIED for non-USD entities, e.g. India-billed accounts). Mumbai appears in the example row. | Silent FX mismatch = all savings wrong. | UNVERIFIED |
 | M4 | **How `arch_compatible` gets supplied at all.** Options: per account, per tag, per ASG/usage-type group, per uploaded sheet, inferred (Compute Optimizer's inferred workload type; AMI arch is per resource and absent from CUR). Who asserts it, with what provenance and expiry? | Without it, Graviton = $0 forever. | [VERIFIED https://docs.aws.amazon.com/compute-optimizer/latest/ug/graviton-recommendations.html, 2026-12-09] + [INFERENCE] |
@@ -2422,15 +2418,15 @@ The 20% headline holds only if you **don't** provision gp3 to gp2's throughput a
 | M16 | **Reproducibility.** Pin `rule_version` + `catalog_version` (Price List version timestamps exist) per run, so a rerun is byte-identical. | Debuggability, audit. | [VERIFIED https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-the-aws-price-list-bulk-api-fetching-price-list-files-manually.html, 2026-12-09] |
 | M17 | **Rejected-candidate audit trail.** Store "considered m7g, rejected: arch unknown, potential $X". It is the best credibility asset and the upsell to supply `arch_compatible`. | D-GATE explainability. | [OPINION] |
 
-##### 2.8 Interface stub (Appendix B) defects
+##### 2.8 Interface stub (the interface stub) defects
 
 | # | Defect | Fix direction | Tag |
 |---|---|---|---|
-| S1 | `generate_candidates → list[Twin]`: `[]` means already-optimal **or** no rule **or** all gated out **or** unsupported service **or** anchor off. Part 2's policy is that the reason is stamped by "the mapper that knows why". The generator knows, but the return type throws it away, and the caller would have to re-derive it, which is a parallel reason-stamping mechanism (forbidden). | Return a `CandidateResult{status, passthrough_reason(enum), twins, rejected[]}`. | [INFERENCE] |
+| S1 | `generate_candidates → list[Twin]`: `[]` means already-optimal **or** no rule **or** all gated out **or** unsupported service **or** anchor off. The cur-web digest's policy is that the reason is stamped by "the mapper that knows why". The generator knows, but the return type throws it away, and the caller would have to re-derive it, which is a parallel reason-stamping mechanism (forbidden). | Return a `CandidateResult{status, passthrough_reason(enum), twins, rejected[]}`. | [INFERENCE] |
 | S2 | `Twin` has no `unit_price`, `quantity`, `total_cost`, `region`, `sku`, `rule_id`, `rule_version`, `catalog_version`, `addback_cost`. Bundle add-back has names but no $. | Split `Twin` (generator, price-free) from `PricedTwin` (pricing engine, carries all provenance). | [INFERENCE] |
 | S3 | `arch_gate_ok` lets ARM→x86 through ungated, contradicting §3 (C7). ARM→x86 is a rebuild of equal effort. | Symmetric gate: any arch change requires assertion. | [INFERENCE] |
 | S4 | `Arch` has no `UNKNOWN` (rows without an instance type) and no way to express Mac families (UNVERIFIED how CUR labels them). `arch_compatible: bool|None` carries no provenance (who, when, scope). | Add `UNKNOWN`; make the assertion an object. | [INFERENCE] |
-| S5 | Confidence and effort defaults are hard-coded in enum comments (`AUTOMATIC  # gp2 -> gp3`, `MEDIUM # Graviton`), contradicting Part 3 #1 (flat → safe) and COH (C4, C5). | Compute from (rule, data_richness); keep defaults only in the anchor/rule data. | [INFERENCE] |
+| S5 | Confidence and effort defaults are hard-coded in enum comments (`AUTOMATIC  # gp2 -> gp3`, `MEDIUM # Graviton`), contradicting tension #1 (flat → safe) and COH (C4, C5). | Compute from (rule, data_richness); keep defaults only in the anchor/rule data. | [INFERENCE] |
 | S6 | Filter order: step 3 "capability equivalence" runs before step 4 "bundle re-add", so `r5d → r6i + EBS` is rejected at step 3 for missing local disk before it can be re-added. | Either bundle-compose before the capability check, or declare local-NVMe = passthrough in v1. | [INFERENCE] |
 | S7 | `perf_equivalence_basis: str`, `caveats: list[str]` are free text (C15). | Structured: `{rule_id, compared: {vcpu: (src, tgt), …}, unchecked: [...]}` (reuse `meets_or_exceeds`'s "unchecked" concept); caveat codes as an enum; render text at report time only. | [INFERENCE] |
 | S8 | `resource` is untyped; no context param (catalog, region availability, assumption set, anchors), so implementations will reach for globals and determinism suffers. | `generate_candidates(resource, ctx)`. | [OPINION] |
@@ -2458,7 +2454,7 @@ The 20% headline holds only if you **don't** provision gp3 to gp2's throughput a
 | **D-COVERAGE** | **Refine**: statuses per pipeline (C11); add `not-a-resource`, `optimized_below_threshold`, `dimension_disabled`, `gated_potential` (display-only, excluded from totals). |
 | **D-NOISE / D-ANCHORS** | **Refine** (C12, C13). |
 | **D-ENGINE / §9** | **Contradiction** (C8): commit to the interface + contract test now, or drop the "unification never happens" rationale. |
-| **§1 / §10 reuse claims** | **Overclaimed** (C9). Replace "This IS the twin-finder core" with Part 2's "new small generator, borrow leaves". |
+| **§1 / §10 reuse claims** | **Overclaimed** (C9). Replace "This IS the twin-finder core" with the cur-web digest's "new small generator, borrow leaves". |
 | **Part 3 #5 build order** | **Confirmed**, with two changes: (1) the vertical slice should run P1/P2 on OD only; P3 waits for the C1 redesign. (2) Before step 1, add a "flat-vs-CUR same-month" fixture (see Demo). |
 | **OPEN-COMMITMENT-MODELING** | **Interacts with C1/M12**: the flag must be computed *after* the twin choice, on the twin's family. Otherwise you flag an RI for a box you're telling them to leave. |
 
@@ -2713,13 +2709,13 @@ Resolution: B is correct for us-east-1 ($0.04 confirmed by the AWS EMR guide, wh
 
 ## Part 3. Follow-up research
 
-### F1: Verification of CUR tokens and tools (follow-up to the all-tracks research)
+### F1: Verification of CUR tokens and tools (follow-up to the Part 2 research)
 
-Date: 2026-12-09. Scope: Q1, Q2, Q6, Q7, Q8 from the F1 brief. Items already confirmed in `Intra-Cloud-Opt-research-all-tracks.md` are not repeated unless they are re-confirmed or refined here.
+Date: 2026-12-09. Scope: Q1, Q2, Q6, Q7, Q8 from the follow-up question list. Items already confirmed in Part 2 are not repeated unless they are re-confirmed or refined here.
 
 Tags: `[VERIFIED url, 2026-12-09]` means an official AWS source fetched today (WebFetch sometimes served a stored copy; the copy's date is noted where it matters). `[INFERENCE]` is reasoning from verified facts. `UNVERIFIED` means no official source was found; any third-party lead is labelled **third-party lead** and is not a citation.
 
-Source-strength note: several answers rest on **AWS sample code** in the AWS-owned GitHub org `aws-solutions-library-samples` (Cloud Intelligence Dashboards, CID). That counts as official under the brief. However, it is AWS's dashboard team's working code, not a documented schema contract. Where an answer rests only on CID code, the URL is the raw GitHub file.
+Source-strength note: several answers rest on **AWS sample code** in the AWS-owned GitHub org `aws-solutions-library-samples` (Cloud Intelligence Dashboards, CID). That counts as official under the project's source rules. However, it is AWS's dashboard team's working code, not a documented schema contract. Where an answer rests only on CID code, the URL is the raw GitHub file.
 
 CID files used:
 - `CID-proxy` = https://raw.githubusercontent.com/aws-solutions-library-samples/cloud-intelligence-dashboards-framework/main/cid/helpers/cur_proxy.py (the hand-written `cur1to2_mapping` that maps legacy CUR columns to CUR 2.0 expressions)
@@ -2754,7 +2750,7 @@ CID files used:
 | Other useful keys in CID-proxy | `current_generation`, `pre_installed_sw`, `normalization_size_factor`, `size_flex`, `volume_api_name`, `volume_type`, `max_iopsvolume`, `max_throughputvolume`, `engine_code`, `edition`, `network_performance`, `processor_features`, `memory_gib`, `storage_class`, `capacitystatus`, `marketoption`, **`engine_major_version`**, **`extended_support_pricing_year`** | [VERIFIED CID-proxy, 2026-12-09] | CID-proxy |
 | database edition | No `database_edition` key in CID-proxy. CID maps only `product_edition` to `product['edition']`. The legacy column `product/databaseEdition` exists (earlier finding), so the CUR 2.0 key is most likely `database_edition`. | [INFERENCE]; key UNVERIFIED | |
 
-Impact: the IR mapping table in Track A (lines 92–97 of the all-tracks doc) can replace "`product.database_engine`? (UNVERIFIED)" with `product['database_engine']`, sourced from AWS sample code. The keys `engine_major_version` and `extended_support_pricing_year` in CID-proxy suggest that Extended Support rows carry the engine major version as a product attribute. That would partly close the "engine version is not in CUR" gap for ES rows. `[INFERENCE]`: confirm against a real CUR 2.0 file before relying on it.
+Impact: the IR mapping table in Track A (Track A section 3) can replace "`product.database_engine`? (UNVERIFIED)" with `product['database_engine']`, sourced from AWS sample code. The keys `engine_major_version` and `extended_support_pricing_year` in CID-proxy suggest that Extended Support rows carry the engine major version as a product attribute. That would partly close the "engine version is not in CUR" gap for ES rows. `[INFERENCE]`: confirm against a real CUR 2.0 file before relying on it.
 
 ---
 
@@ -2851,7 +2847,7 @@ Conclusion for the design:
 
 ### F2 — Price List value verification (Q3, Q4, Q5)
 
-Retrieved 2026-12-09. Official AWS sources only. Builds on Track B §2.1 and Track C §2.5 of `Intra-Cloud-Opt-research-all-tracks.md`. Items already confirmed there are only referenced here.
+Retrieved 2026-12-09. Official AWS sources only. Builds on Track B §2.1 and Track C §2.5 of Part 2. Items already confirmed there are only referenced here.
 
 #### How the data was obtained (routes)
 
@@ -3107,7 +3103,7 @@ Date: 2026-12-09. Design artifact, not engine code. Applies the Pipeline 3 redes
 > - A guessed awsstatic Savings Plans JSON path returned HTTP 404.
 > - Web search found only third-party rate sites, which don't count as official.
 >
-> So every discounted figure below is computed **symbolically** first and then evaluated with placeholder discounts. The placeholders are the cur-web portfolio defaults quoted in the brief. They are config values, not AWS facts (Track E Q11). Before anyone pins a rate: pull `terms.savingsPlan[].rates[].discountedRate` from the Savings Plans offer file, and `Reserved` terms from the AmazonEC2 offer file (field names verified: https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/reading-service-price-list-file-for-savings-plans.html).
+> So every discounted figure below is computed **symbolically** first and then evaluated with placeholder discounts. The placeholders are the cur-web portfolio defaults quoted in the cur-web digest. They are config values, not AWS facts (Track E Q11). Before anyone pins a rate: pull `terms.savingsPlan[].rates[].discountedRate` from the Savings Plans offer file, and `Reserved` terms from the AmazonEC2 offer file (field names verified: https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/reading-service-price-list-file-for-savings-plans.html).
 
 #### 0. Inputs
 
@@ -3832,7 +3828,7 @@ Definitions, with denominator `G` = gross positive spend = Σ max(amount, 0):
 - **Rule coverage** (diagnostic) = positive $ in `TWINNABLE` / G.
 - Report all three, side by side. A report that is 100% *reconciled* but has 20% *actionable* coverage is honest only if it says so (Track D §5.2 rule 5).
 
-All passthrough reasons belong in the **existing closed passthrough-reason enum**, each with `kind ∈ {intentional, defect}`. They are not a parallel mechanism (cur-web policy, brief Part 2):
+All passthrough reasons belong in the **existing closed passthrough-reason enum**, each with `kind ∈ {intentional, defect}`. They are not a parallel mechanism (cur-web policy):
 - `no_rule_yet`, `unrecognized_usage_type` and `unclassified` are `defect`;
 - the rest are `intentional`.
 

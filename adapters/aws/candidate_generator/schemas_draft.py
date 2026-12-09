@@ -3,9 +3,9 @@
 
 STATUS: DRAFT, 2026-12-09. Type definitions and enums only. No engine logic, no I/O,
 no defaults that invent facts. Nothing here is wired to code yet; it replaces the
-Appendix B stub's `list[Twin]` contract once reviewed.
+original interface stub's `list[Twin]` contract once reviewed.
 
-What changed versus the Appendix B stub (and why), keyed to research findings:
+What changed versus the original interface stub (and why), keyed to research findings:
   * generate_candidates returns ONE `CandidateResult` per resource, not `list[Twin]`.
     `[]` conflated already-optimal / no rule / all gated / unsupported / anchor off
     (Track E, defect S1). The status + closed reason enum is stamped by the generator,
@@ -125,7 +125,7 @@ class SmtSemantics(str, Enum):
 
 class OdBasis(str, Enum):
     """D-PRICING basis of the CURRENT cost. Names follow cur-web (`reconstructed_resolved`),
-    not Appendix C's `reconstructed` (Track A/E C17 drift; confirm spelling with cur-web)."""
+    not the original ResourceUsage draft's `reconstructed` (Track A/E C17 drift; confirm spelling with cur-web)."""
     PUBLIC_OD = "public_od"
     RECONSTRUCTED_RESOLVED = "reconstructed_resolved"
     RECONSTRUCTED_DEFAULT = "reconstructed_default"
@@ -160,7 +160,7 @@ class PassthroughKind(str, Enum):
 
 class PassthroughReason(str, Enum):
     """Closed enum. DRAFT values; MUST be merged into cur-web's passthrough_reasons.json,
-    not run as a parallel mechanism (AGENTS.md / Part 2 policy). Kind in comment."""
+    not run as a parallel mechanism (AGENTS.md / cur-web policy). Kind in comment."""
     SPOT = "spot"                                       # intentional: Price List excludes Spot
     DEDICATED_TENANCY = "dedicated_tenancy"             # intentional
     DEDICATED_HOST = "dedicated_host"                   # intentional: billed per host
