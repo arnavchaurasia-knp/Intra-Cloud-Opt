@@ -1,4 +1,4 @@
-# Intra-Cloud-Opt: master document
+# Intra-Cloud-Opt: design
 
 One document, start to finish: what we are building, why, how, what the research found,
 what is still open. Written for the team to review. [AGENTS.md](AGENTS.md) stays separate
@@ -569,7 +569,7 @@ D-ANCHORS, D-COVERAGE, D-IDEMPOTENT, D-FRESHNESS, D-NOISE, D-PRICING-TRUTH. Full
 ```text
 Intra-Cloud-Opt/
 ├── AGENTS.md                      design blueprint (authoritative rules)
-├── MASTER_PLAN.md                 this file (plan + research + open questions)
+├── DESIGN.md                      this file (plan + research + open questions)
 ├── README.md
 ├── adapters/
 │   ├── aws/
