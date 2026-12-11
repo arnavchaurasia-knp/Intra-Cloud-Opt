@@ -1,0 +1,726 @@
+@import "tailwindcss";
+
+:root {
+  /* Facets Brand & Theme Palette */
+  --facets-purple: #645DF6;
+  --facets-purple-hover: #5046e5;
+  --facets-teal: #00C2BB;
+  --facets-teal-hover: #00a8a2;
+  --facets-blue: #2563EB;
+  --facets-pink: #db2777;
+
+  /* Dark Theme Tokens (Default Facets Control Plane) */
+  --fcp-bg-base: #0c0d14;
+  --fcp-bg-surface: #12131d;
+  --fcp-bg-raised: #181926;
+  --fcp-bg-subtle: rgba(255, 255, 255, 0.03);
+  --fcp-bg-hover: rgba(255, 255, 255, 0.06);
+  --fcp-text-primary: #f8fafc;
+  --fcp-text-secondary: #94a3b8;
+  --fcp-text-tertiary: #64748b;
+  --fcp-border-subtle: rgba(255, 255, 255, 0.12);
+  --fcp-border-strong: rgba(255, 255, 255, 0.22);
+  --fcp-table-header-bg: #151622;
+  --fcp-table-border: rgba(255, 255, 255, 0.12);
+  --fcp-table-row-hover: rgba(255, 255, 255, 0.04);
+  --fcp-input-bg: #090a10;
+  --fcp-input-border: rgba(255, 255, 255, 0.16);
+  --fcp-card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
+  --fcp-bg-canvas: #090a10;
+  --fcp-hover-overlay: rgba(255, 255, 255, 0.06);
+
+  /* Unified animation timing — one duration + easing for the whole app */
+  --fcp-anim-dur: 0.42s;
+  --fcp-anim-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Light Theme Tokens (Refined Facets Enterprise IDP style) */
+html:not(.dark) {
+  --fcp-bg-base: #f8fafc;
+  --fcp-bg-surface: #ffffff;
+  --fcp-bg-raised: #f1f5f9;
+  --fcp-bg-subtle: #f8fafc;
+  --fcp-bg-hover: #f1f5f9;
+  --fcp-text-primary: #0f172a;
+  --fcp-text-secondary: #475569;
+  --fcp-text-tertiary: #64748b;
+  --fcp-border-subtle: #e2e8f0;
+  --fcp-border-strong: #cbd5e1;
+  --fcp-table-header-bg: #f1f5f9;
+  --fcp-table-border: #e2e8f0;
+  --fcp-table-row-hover: #f8fafc;
+  --fcp-input-bg: #ffffff;
+  --fcp-input-border: #cbd5e1;
+  --fcp-card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.07), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+  --fcp-bg-canvas: #f1f5f9;
+  --fcp-hover-overlay: rgba(15, 23, 42, 0.05);
+}
+
+/* ── Global page base & high refresh rate ──────────────────────── */
+html {
+  scroll-behavior: smooth;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Single primary family across the whole app. System fonts are only a fallback
+     while the webfont loads. */
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+}
+
+body {
+  background-color: var(--fcp-bg-base);
+  color: var(--fcp-text-primary);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
+  overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ── LIGHT MODE OVERRIDES & ELEVATION ──────────────────────────── */
+html:not(.dark) body {
+  background-color: #f8fafc;
+  color: #0f172a;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Surfaces: Top Header & Left Sidebar in Light Mode */
+html:not(.dark) header,
+html:not(.dark) aside[data-sidebar] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+/* Global Pointer Cursor for all interactive elements across the app */
+button,
+[role="button"],
+a,
+input[type="button"],
+input[type="submit"],
+select {
+  cursor: pointer !important;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"],
+input[type="button"]:disabled,
+input[type="submit"]:disabled {
+  cursor: not-allowed !important;
+}
+
+html:not(.dark) .bg-\[\#0a0a0f\],
+html:not(.dark) .bg-\[\#0c0d14\],
+html:not(.dark) .bg-\[\#0e0e14\],
+html:not(.dark) .bg-black\/30 {
+  background-color: #ffffff !important;
+}
+
+html:not(.dark) .bg-\[\#13131a\],
+html:not(.dark) .bg-\[\#12121a\],
+html:not(.dark) .bg-\[\#090a0f\] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Typography contrast in Light Mode - only apply to general prose/surfaces, NEVER to buttons, badges, terminals, or colored chips */
+html:not(.dark) .text-white:not(
+  button,
+  button *,
+  a.btn-shimmer,
+  a.btn-shimmer *,
+  [data-contact-btn],
+  [data-contact-btn] *,
+  [data-terminal],
+  [data-terminal] *,
+  .dark-console,
+  .dark-console *,
+  .btn-shimmer,
+  .btn-shimmer *,
+  .bg-\[\#645DF6\],
+  .bg-\[\#645DF6\] *,
+  .bg-\[\#00C2BB\],
+  .bg-\[\#00C2BB\] *,
+  .badge,
+  .badge *
+),
+html:not(.dark) .text-gray-100:not(button *, [data-terminal] *, .dark-console *),
+html:not(.dark) .text-gray-200:not(button *, [data-terminal] *, .dark-console *) {
+  color: #0f172a !important;
+}
+
+/* Dark promo surfaces (e.g. the login right panel) keep their white text in Light Mode.
+   Without this, the global .text-white override turns the headline near-black on a dark bg. */
+html:not(.dark) [data-login-promo],
+html:not(.dark) [data-login-promo] .text-white,
+html:not(.dark) [data-login-promo] .text-white * {
+  color: #ffffff !important;
+}
+
+/* Explicitly preserve crisp pure white text and pointer cursor on shimmer buttons & primary action badges in Light Mode */
+html:not(.dark) .btn-shimmer,
+html:not(.dark) .btn-shimmer *,
+html:not(.dark) button.btn-shimmer,
+html:not(.dark) a.btn-shimmer,
+html:not(.dark) [data-contact-btn],
+html:not(.dark) [data-contact-btn] * {
+  color: #ffffff !important;
+  cursor: pointer !important;
+}
+
+/* Terminal & Code Console Isolation:
+   Never invert text or border colors inside dark terminals/code viewers in Light Mode */
+[data-terminal],
+.dark-console {
+  background-color: #07090e !important;
+  color: #f8fafc !important;
+}
+
+html:not(.dark) [data-terminal] .text-white,
+html:not(.dark) .dark-console .text-white {
+  color: #ffffff !important;
+}
+
+html:not(.dark) [data-terminal] .text-slate-100,
+html:not(.dark) .dark-console .text-slate-100,
+html:not(.dark) [data-terminal] .text-slate-200,
+html:not(.dark) .dark-console .text-slate-200,
+html:not(.dark) [data-terminal] .text-slate-300,
+html:not(.dark) .dark-console .text-slate-300,
+html:not(.dark) [data-terminal] .text-gray-300,
+html:not(.dark) .dark-console .text-gray-300 {
+  color: #e2e8f0 !important;
+}
+
+html:not(.dark) [data-terminal] .text-slate-400,
+html:not(.dark) .dark-console .text-slate-400,
+html:not(.dark) [data-terminal] .text-gray-400,
+html:not(.dark) .dark-console .text-gray-400 {
+  color: #94a3b8 !important;
+}
+
+html:not(.dark) [data-terminal] .text-slate-500,
+html:not(.dark) .dark-console .text-slate-500,
+html:not(.dark) [data-terminal] .text-gray-500,
+html:not(.dark) .dark-console .text-gray-500 {
+  color: #64748b !important;
+}
+
+html:not(.dark) [data-terminal] .text-cyan-300,
+html:not(.dark) .dark-console .text-cyan-300,
+html:not(.dark) [data-terminal] [class*="#00C2BB"],
+html:not(.dark) .dark-console [class*="#00C2BB"] {
+  color: #00C2BB !important;
+}
+
+html:not(.dark) [data-terminal] .text-emerald-300,
+html:not(.dark) [data-terminal] .text-emerald-400,
+html:not(.dark) .dark-console .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+html:not(.dark) [data-terminal] .text-amber-300,
+html:not(.dark) [data-terminal] .text-amber-400,
+html:not(.dark) .dark-console .text-amber-300 {
+  color: #fbbf24 !important;
+}
+
+html:not(.dark) [data-terminal] .text-rose-400,
+html:not(.dark) [data-terminal] .text-red-400,
+html:not(.dark) .dark-console .text-rose-400,
+html:not(.dark) .dark-console .text-rose-300,
+html:not(.dark) .dark-console .text-red-400 {
+  color: #f87171 !important;
+}
+
+html:not(.dark) [data-terminal] .text-sky-300,
+html:not(.dark) .dark-console .text-sky-300 {
+  color: #7dd3fc !important;
+}
+
+html:not(.dark) [data-terminal] .text-purple-300,
+html:not(.dark) [data-terminal] .text-violet-300,
+html:not(.dark) .dark-console .text-purple-300,
+html:not(.dark) .dark-console .text-violet-300 {
+  color: #d8b4fe !important;
+}
+
+html:not(.dark) [data-terminal] .text-amber-200,
+html:not(.dark) .dark-console .text-amber-200 {
+  color: #fde68a !important;
+}
+
+html:not(.dark) [data-terminal] .border-white\/5,
+html:not(.dark) .dark-console .border-white\/5 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html:not(.dark) .text-gray-300,
+html:not(.dark) .text-gray-400 {
+  color: #475569 !important;
+}
+
+html:not(.dark) .text-gray-500 {
+  color: #64748b !important;
+}
+
+/* Crisp, visible table borders in Light Mode */
+html:not(.dark) table {
+  color: #0f172a !important;
+  border-collapse: collapse;
+}
+
+html:not(.dark) thead,
+html:not(.dark) th {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+html:not(.dark) td {
+  color: #1e293b !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+html:not(.dark) tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+html:not(.dark) .border-white\/5,
+html:not(.dark) .border-white\/10,
+html:not(.dark) .border-white\/15,
+html:not(.dark) .border-white\/20,
+html:not(.dark) .divide-white\/5,
+html:not(.dark) .divide-white\/10 {
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .bg-white\/\[0\.02\],
+html:not(.dark) .bg-white\/\[0\.03\],
+html:not(.dark) .bg-white\/\[0\.04\] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+html:not(.dark) .bg-white\/5 {
+  background-color: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .bg-white\/10 {
+  background-color: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Inputs & Form Controls in Light Mode */
+html:not(.dark) input,
+html:not(.dark) textarea,
+html:not(.dark) select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+html:not(.dark) input:focus,
+html:not(.dark) textarea:focus,
+html:not(.dark) select:focus {
+  border-color: #645DF6 !important;
+  box-shadow: 0 0 0 3px rgba(100, 93, 246, 0.15) !important;
+}
+
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+html:not(.dark) select option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* ── DARK THEME REFINEMENTS (Visible borders & elevated depth) ──── */
+html.dark table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+html.dark th {
+  background-color: rgba(255, 255, 255, 0.02) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #94a3b8 !important;
+}
+
+html.dark td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+html.dark tr:hover td {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
+html.dark select,
+html.dark select option {
+  background-color: #0e0f17 !important;
+  color: #f8fafc !important;
+}
+
+/* ── Custom scrollbar ───────────────────────────────────────── */
+::-webkit-scrollbar              { width: 5px; height: 5px; }
+::-webkit-scrollbar-track        { background: transparent; }
+::-webkit-scrollbar-thumb        { background: rgba(100,93,246,0.35); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover  { background: rgba(100,93,246,0.65); }
+
+/* ── Input / textarea focus glow ────────────────────────────── */
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(100,93,246,0.22);
+}
+
+/* ── Keyframes ──────────────────────────────────────────────── */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes shimmer-sweep {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+@keyframes glow-breathe {
+  0%, 100% { box-shadow: 0 0 14px rgba(100,93,246,0.3), 0 0 28px rgba(0,194,187,0.1); }
+  50%       { box-shadow: 0 0 28px rgba(100,93,246,0.55), 0 0 56px rgba(0,194,187,0.22); }
+}
+@keyframes border-pulse {
+  0%, 100% { border-color: rgba(100,93,246,0.5); }
+  50%       { border-color: rgba(100,93,246,1); }
+}
+@keyframes float-orb {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(20px, -15px) scale(1.05); }
+  66%       { transform: translate(-15px, 10px) scale(0.97); }
+}
+
+/* ── Utility animation classes (GPU composited for 120Hz/144Hz+) ── */
+.anim-fade-in-up  {
+  animation: fade-in-up var(--fcp-anim-dur) var(--fcp-anim-ease) both;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+.anim-fade-in     {
+  animation: fade-in var(--fcp-anim-dur) var(--fcp-anim-ease) both;
+  will-change: opacity;
+}
+.anim-slide-down  {
+  animation: slide-down var(--fcp-anim-dur) var(--fcp-anim-ease) both;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+.anim-scale-in    {
+  animation: scale-in var(--fcp-anim-dur) var(--fcp-anim-ease) both;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+.anim-glow-breathe { animation: glow-breathe 2.8s ease-in-out infinite; }
+
+/* ── Page entrance — the one animation every route plays on mount ── */
+.page-enter {
+  animation: fade-in-up var(--fcp-anim-dur) var(--fcp-anim-ease) both;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+
+/* ── Stagger delays ─────────────────────────────────────────── */
+.delay-50  { animation-delay: 50ms; }
+.delay-100 { animation-delay: 100ms; }
+.delay-175 { animation-delay: 175ms; }
+.delay-250 { animation-delay: 250ms; }
+.delay-325 { animation-delay: 325ms; }
+.delay-400 { animation-delay: 400ms; }
+.delay-500 { animation-delay: 500ms; }
+
+/* ── Scroll reveal — pure opacity fade, fires once and stays ── */
+.reveal {
+  opacity: 0;
+}
+.reveal.reveal-visible {
+  opacity: 1;
+  transition: opacity 0.7s ease;
+}
+
+/* ── Shimmer gradient button ────────────────────────────────── */
+.btn-shimmer {
+  background: linear-gradient(90deg, #645DF6 0%, #00C2BB 50%, #645DF6 100%);
+  background-size: 200% 100%;
+  animation: shimmer-sweep 3s linear infinite;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  color: #ffffff !important;
+  cursor: pointer !important;
+}
+.btn-shimmer:not(:disabled):hover  { transform: translateY(-1px); }
+.btn-shimmer:not(:disabled):active { transform: translateY(0); }
+.btn-shimmer:disabled { animation: none; }
+
+/* ── Login page background ──────────────────────────────────── */
+.login-bg {
+  background:
+    radial-gradient(ellipse 100% 65% at 50% 0%,   rgba(100,93,246,0.32) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 55% at 100% 100%, rgba(0,194,187,0.2)  0%, transparent 58%),
+    linear-gradient(160deg, #16131f 0%, #0e0d14 55%, #0a0a0f 100%);
+}
+.login-orb {
+  animation: float-orb 12s ease-in-out infinite;
+  will-change: transform;
+}
+/* A glowing wick extends from the top ceiling of the page down to the glyph,
+   with a droplet falling down the wick to light the Facets logo. */
+.login-drop-line {
+  position: absolute;
+  top: calc(-1 * var(--drop-dist, 340px) - 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 1.5px;
+  height: calc(var(--drop-dist, 340px) + 20px);
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 194, 187, 0.15) 0%,
+    rgba(0, 194, 187, 0.4) 40%,
+    rgba(0, 194, 187, 0.95) 100%
+  );
+  box-shadow: 0 0 8px rgba(0, 194, 187, 0.4);
+}
+.login-drop-dot {
+  position: absolute;
+  top: calc(-1 * var(--drop-dist, 340px));
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: #00C2BB;
+  box-shadow: 0 0 14px 3px rgba(0, 194, 187, 0.95);
+  animation: drop-fall 3.2s cubic-bezier(0.55, 0, 0.85, 0.35) infinite;
+}
+@keyframes drop-fall {
+  0%   { transform: translateY(0); opacity: 0; }
+  6%   { opacity: 1; }
+  55%  { transform: translateY(var(--drop-dist, 340px)); opacity: 1; }
+  60%  { transform: translateY(var(--drop-dist, 340px)); opacity: 0; }
+  100% { transform: translateY(var(--drop-dist, 340px)); opacity: 0; }
+}
+.login-glyph-wrap {
+  animation: glyph-pulse 3.2s ease-in-out infinite;
+}
+@keyframes glyph-pulse {
+  0%, 55%   { filter: drop-shadow(0 0 0 rgba(0,194,187,0)); transform: scale(1); }
+  62%       { filter: drop-shadow(0 0 22px rgba(0,194,187,0.7)) drop-shadow(0 0 40px rgba(100,93,246,0.3)); transform: scale(1.03); }
+  75%, 100% { filter: drop-shadow(0 0 0 rgba(0,194,187,0)); transform: scale(1); }
+}
+@keyframes gradient-shimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+/* The headline balances its two lines instead of leaving a long first line
+   and a short orphan, which is what split "SKU-level" across the break. */
+.login-headline {
+  text-wrap: balance;
+}
+.login-gradient-text {
+  /* inline-block, not inline: an inline box is fragmented per line, so each
+     line got its own slice of a 200%-wide gradient and rendered as a
+     different flat colour instead of one purple-to-teal sweep. */
+  display: inline-block;
+  background: linear-gradient(90deg, #645DF6, #00C2BB, #645DF6);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* Safari paints `color` over a text-clipped background without this. */
+  -webkit-text-fill-color: transparent;
+  /* background-clip: text crops at the text box, which cuts descenders
+     (the "p" in "precision"). */
+  padding-bottom: 0.12em;
+  animation: gradient-shimmer 6s ease-in-out infinite;
+}
+/* Fallback: with no background-clip support the text would be invisible. */
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .login-gradient-text {
+    color: #00C2BB;
+    -webkit-text-fill-color: #00C2BB;
+  }
+}
+@keyframes rise-fade {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.login-feature {
+  animation: rise-fade 0.6s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes eyebrow-glow {
+  0%, 100% { opacity: 0.75; letter-spacing: 0.3em; }
+  50%      { opacity: 1;    letter-spacing: 0.34em; }
+}
+.login-eyebrow {
+  animation: rise-fade 0.6s cubic-bezier(0.22,1,0.36,1) both,
+             eyebrow-glow 3.2s ease-in-out 0.6s infinite;
+}
+@keyframes dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(100,93,246,0.5); transform: scale(1); }
+  50%      { box-shadow: 0 0 0 4px rgba(100,93,246,0); transform: scale(1.3); }
+}
+.login-feature-dot {
+  animation: rise-fade 0.6s cubic-bezier(0.22,1,0.36,1) both,
+             dot-pulse 2.4s ease-in-out infinite;
+}
+
+/* ── Skeleton loading placeholders ──────────────────────────── */
+@keyframes skeleton-shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--fcp-bg-raised) 25%,
+    var(--fcp-bg-hover) 37%,
+    var(--fcp-bg-raised) 63%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+/* ── Card hover lift ────────────────────────────────────────── */
+.card-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(100,93,246,0.14);
+}
+
+/* ── DropZone drag ──────────────────────────────────────────── */
+.dropzone-drag {
+  border-color: #645DF6 !important;
+  background: rgba(100,93,246,0.08) !important;
+  animation: border-pulse 1s ease-in-out infinite;
+  transform: scale(1.01);
+  transition: transform 0.15s ease;
+}
+
+/* ── Phase bar ──────────────────────────────────────────────── */
+.phase-bar-done {
+  transform-origin: left;
+  animation: scale-in 0.4s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+/* ── Nav hover links ────────────────────────────────────────── */
+.nav-link {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.nav-link:hover { opacity: 0.75; }
+
+/* ── Phase label fade on change ─────────────────────────────── */
+@keyframes phase-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.phase-label-enter {
+  animation: phase-fade-in 0.3s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+/* ── Summary card gradient border ──────────────────────────── */
+.summary-card {
+  position: relative;
+  background: rgba(255,255,255,0.02);
+  border-radius: 0.5rem;
+}
+.summary-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(100,93,246,0.55), rgba(0,194,187,0.35));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ── Reduced motion ─────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-in-up, .anim-fade-in, .anim-slide-down,
+  .anim-scale-in, .anim-glow-breathe, .btn-shimmer, .page-enter,
+  .phase-bar-done, .login-orb,
+  .login-gradient-text, .login-feature,
+  .login-drop-dot, .login-glyph-wrap,
+  .login-eyebrow, .login-feature-dot {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .login-drop-line, .login-drop-dot { display: none !important; }
+  .reveal, .reveal.reveal-visible { opacity: 1; transform: none; transition: none; }
+  .card-lift:hover { transform: none; box-shadow: none; }
+  .dropzone-drag   { animation: none; transform: none; }
+}
+
+/* ── Global Interactive Cursor Guarantees ─────────────────────── */
+button:not(:disabled),
+button:not(:disabled) *,
+[role="button"]:not([aria-disabled="true"]),
+[role="button"]:not([aria-disabled="true"]) *,
+a,
+a *,
+select,
+summary,
+label[for],
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+input[type="radio"],
+input[type="checkbox"],
+.cursor-pointer,
+.cursor-pointer * {
+  cursor: pointer !important;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"],
+input:disabled {
+  cursor: not-allowed !important;
+}
+
+/* Always ensure Contact Us button has pure white text & pointer cursor in both themes */
+.btn-shimmer,
+.btn-shimmer *,
+[data-contact-btn],
+[data-contact-btn] *,
+button.btn-shimmer,
+button[data-contact-btn] {
+  color: #ffffff !important;
+  cursor: pointer !important;
+}
