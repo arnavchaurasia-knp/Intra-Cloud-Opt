@@ -1,0 +1,63 @@
+"""CUR 2.0 and legacy CUR reader. Header names are normalised to one snake_case form, so "lineItem/UsageType"
+(legacy) and "line_item_usage_type" (2.0) are the same column. Money is parsed as Decimal, never float."""
+from __future__ import annotations
+
+import csv
+import re
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from adapters.aws.bill import BillLine, Shape
+
+_REQUIRED = {"line_item_usage_type", "line_item_unblended_cost", "line_item_product_code"}
+
+
+def norm_header(h: str) -> str:
+    h = h.strip().replace("/", "_")
+    h = re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", h)
+    return re.sub(r"[^a-z0-9]+", "_", h.lower()).strip("_")
+
+
+def _headers(path: Path) -> set[str]:
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return {norm_header(h) for h in next(csv.reader(f), [])}
+
+
+def sniff(path: Path) -> bool:
+    return _REQUIRED <= _headers(path)
+
+
+def _dec(s: str | None) -> Decimal | None:
+    try:
+        return Decimal(s) if s not in (None, "") else None
+    except InvalidOperation:
+        return None
+
+
+def _ts(s: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+    except ValueError:
+        return None
+
+
+def parse(path: Path) -> list[BillLine]:
+    out = []
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for i, raw in enumerate(csv.DictReader(f), start=1):
+            r = {norm_header(k): (v or "").strip() for k, v in raw.items()}
+            region = r.get("product_region_code") or r.get("product_region") or ""
+            out.append(BillLine(
+                row_id=r.get("identity_line_item_id") or f"C{i:03d}", shape=Shape.CUR,
+                service=r.get("line_item_product_code", ""), product_code=r.get("line_item_product_code") or None,
+                usage_type=r.get("line_item_usage_type", ""), line_type=r.get("line_item_line_item_type", ""),
+                region_raw=region, resource_id=r.get("line_item_resource_id", ""),
+                quantity=_dec(r.get("line_item_usage_amount")) or Decimal(0), unit=r.get("pricing_unit", ""),
+                cost=_dec(r.get("line_item_unblended_cost")) or Decimal(0),
+                public_od=_dec(r.get("pricing_public_on_demand_cost")),
+                description=r.get("line_item_line_item_description", ""),
+                start=_ts(r.get("line_item_usage_start_date")), end=_ts(r.get("line_item_usage_end_date")),
+                billing_entity=r.get("bill_billing_entity", ""), usage_account=r.get("line_item_usage_account_id", ""),
+                payer_account=r.get("bill_payer_account_id", "")))
+    return out
