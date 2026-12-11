@@ -1,0 +1,66 @@
+{
+  "spec_table_version": "181f3358644bbbf2",
+  "parser": {
+    "script": "pull_ec2_facts.py",
+    "version": "0.2",
+    "sha256": "aea47fdbc70041ee315ad4a4eebc577796389fa3b3bb0cd33c495d626cc432c9"
+  },
+  "sources": [
+    {
+      "slug": "ac",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/ac.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "d6da61e95ce5d86e226c27c21a62d149e6e793e578563285d17576bef7743355",
+      "bytes": 194131
+    },
+    {
+      "slug": "burstable-credits-baseline-concepts",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-credits-baseline-concepts.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "4e27873168e81844cf09da4e6ad6926c0aab443fa0d92b707b4ee99c1f8b30ec",
+      "bytes": 66239
+    },
+    {
+      "slug": "co",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "45001280d6d5d5f3d9c2147d0462f8702e9d16b36692a65f32d2f3be55fe7052",
+      "bytes": 474104
+    },
+    {
+      "slug": "gp",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "7f2d76a291e1a22bed0429da93049f3705aeaeec5046dd1d672c96a400260287",
+      "bytes": 617379
+    },
+    {
+      "slug": "hpc",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/hpc.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "652cebd4aedfae020a84c320c0b42a23c7825e17a8fa95c9cb43e9879f266743",
+      "bytes": 38061
+    },
+    {
+      "slug": "mo",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/mo.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "07d1732f7ea8d83475e59307cdfbcd770d6eac8afb212ee3eab246f3baaaa1be",
+      "bytes": 715407
+    },
+    {
+      "slug": "pg",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/pg.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "647468c1510f6166f2c4a05f95435afe3473f9e28ca498b7d3a8d605861c07b0",
+      "bytes": 102760
+    },
+    {
+      "slug": "so",
+      "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/so.html",
+      "retrieved_at": "2026-12-09",
+      "sha256": "8f1203fef6391e9690a11c9b970a620a1acd3e2608b8aee690dc73c1a966cf61",
+      "bytes": 223838
+    }
+  ]
+}
