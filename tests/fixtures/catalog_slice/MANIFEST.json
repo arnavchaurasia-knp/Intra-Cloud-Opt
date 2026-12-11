@@ -1,0 +1,9 @@
+{
+  "what": "Frozen slice of the public AmazonEC2 Price List, us-east-1, for offline tests. Public price data only; no customer data.",
+  "price_list_version": "20261209231659",
+  "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/us-east-1/index.csv",
+  "source_sha256": "add467e783d37ff148b9857f80802c590bf4584abaf4b0e94c80c08dab6ab725",
+  "slice_sha256": "8fbbf8eb8f9d570009d31272221115337aa87f1f4fbd2c89f18f2df8eced09fd",
+  "slice_bytes": 235465,
+  "made_by": "python -m adapters.aws.catalog.cli slice"
+}

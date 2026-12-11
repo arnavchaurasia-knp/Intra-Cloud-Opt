@@ -1,0 +1,18 @@
+{
+  "_comment": "EBS volume-class facts the Price List does not carry, mapped to ontology dimensions blk.latency_class and blk.durability_class (order: latency high<standard<low, durability basic<standard<high). Official source only (D-PRICING-TRUTH).",
+  "source_url": "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html",
+  "checked": "2026-12-11",
+  "quotes": {
+    "durability_gp": "gp3a / gp3 / gp2 / io1: 99.8% - 99.9% durability (0.1% - 0.2% annual failure rate); io2: 99.999%",
+    "latency_gp3_multi_az": "Latency: Single-digit millisecond (gp3, Multi-AZ table)",
+    "latency_io2": "io2 and io2a volumes are designed to deliver an average latency of under 500 microseconds for 16KiB I/O operations"
+  },
+  "classes": {
+    "gp2": {"blk.latency_class": "standard", "blk.durability_class": "standard"},
+    "gp3": {"blk.latency_class": "standard", "blk.durability_class": "standard"},
+    "io1": {"blk.latency_class": "standard", "blk.durability_class": "standard"},
+    "st1": {"blk.latency_class": "high",     "blk.durability_class": "standard"},
+    "sc1": {"blk.latency_class": "high",     "blk.durability_class": "standard"}
+  },
+  "unverified": ["st1/sc1 latency 'high' is derived from HDD-backed vs SSD-backed classification, not quoted; st1/sc1 durability not seen in the page fetch; io1 latency 'standard' is conservative (no io1 latency figure quoted)."]
+}
