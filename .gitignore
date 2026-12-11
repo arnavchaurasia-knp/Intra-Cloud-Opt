@@ -49,3 +49,8 @@ NOTES.md
 /tmp/
 *.tmp
 progress.json
+.venv/
+
+# === Price List downloads and snapshots (large, regenerated; the manifest and a frozen slice are committed) ===
+data/raw/
+data/snapshots/
