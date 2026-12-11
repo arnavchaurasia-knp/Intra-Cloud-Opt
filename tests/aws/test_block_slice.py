@@ -78,6 +78,10 @@ class KnownSizeVolumes(Slice):
         self.assertNotIn("sc1", offered)
 
 
+def rows_by_id(rep):
+    return {r.row_id: r for r in rep.rows}
+
+
 class FlatBill(Slice):
     def report(self):
         return pipeline.run(FLAT, self.cat, self.anchors)
@@ -102,12 +106,15 @@ class FlatBill(Slice):
         rows = {r.row_id: r for r in self.report().rows}
         self.assertTrue(all(r.bucket is not Bucket.UNCLASSIFIED for r in rows.values()))
         self.assertEqual(rows["F12"].reason, "aws:volume_type_not_modelled:gp3a")   # never silently treated as gp3
-        self.assertEqual(rows["F08"].reason, "aws:compute_facts_not_mapped_yet")   # honest: compute is not wired yet
+        self.assertEqual(rows["F08"].status, "optimized")                           # Windows m5.xlarge: now a real compute twin
+        self.assertEqual(rows["F06"].reason, "aws:compute_credits")                 # credit line: named, bundled or evidence only
 
     def test_headline_is_only_provable_rows(self):
         rep = self.report()
-        self.assertEqual(rep.headline_low, rep.rows[8].saving_low)
-        self.assertEqual(rep.headline_high, rep.rows[8].saving_high)
+        won = [r for r in rep.rows if r.status == "optimized"]
+        self.assertEqual(rep.headline_low.amount, sum((r.saving_low.amount for r in won), D(0)))
+        self.assertEqual(rep.headline_high.amount, sum((r.saving_high.amount for r in won), D(0)))
+        self.assertEqual(rows_by_id(rep)["F09"].status, "optimized")                # the gp2 range is in the headline
 
     def test_unrecognised_input_stops(self):
         bad = self.tmp / "bad.csv"

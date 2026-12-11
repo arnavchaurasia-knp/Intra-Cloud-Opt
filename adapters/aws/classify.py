@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from adapters.aws import compute
 from adapters.aws.bill import BillLine, Shape
 from adapters.aws.normalizer import canonical_service
 from adapters.aws.region import strip_region_prefix
@@ -76,8 +77,11 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
             return Bucket.TWINNABLE, ""
         if "EBS:Snapshot" in ut or (pdf and re.search(r"snapshot", probe, re.I)):
             return Bucket.NO_TWIN_YET, "no_rule_yet"
-        if ut.startswith(_COMPUTE_PREFIX) or (pdf and re.search(r"Instance Hour|CPU Credits|Spot|running (Linux|Windows|RHEL|SUSE)", probe, re.I)):
-            return Bucket.NO_TWIN_YET, "aws:compute_facts_not_mapped_yet"
+        kind = compute.line_kind(probe)
+        if kind == "box":
+            return Bucket.TWINNABLE, ""
+        if kind != "other" or ut.startswith(_COMPUTE_PREFIX) or (pdf and re.search(r"running (Linux|Windows|RHEL|SUSE)", probe, re.I)):
+            return Bucket.NO_TWIN_YET, f"aws:compute_{kind}" if kind != "other" else "aws:compute_not_modelled"
         return (Bucket.NO_TWIN_YET, "no_rule_yet") if pdf else (Bucket.UNCLASSIFIED, "unrecognized_usage_type")
     if svc in _USAGE_PRICED:
         return Bucket.USAGE_PRICED, "usage_priced"

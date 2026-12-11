@@ -53,7 +53,7 @@ class ConsolePdf(unittest.TestCase):
 
     def test_on_demand_instance_hours_are_not_ledger(self):
         b = classify(self.pdf_line("$0.455 per On Demand RHEL c5.2xlarge Instance Hour", "Amazon Elastic Compute Cloud"))
-        self.assertEqual(b[0], Bucket.NO_TWIN_YET)
+        self.assertEqual(b[0], Bucket.TWINNABLE)
 
     def test_ebs_volume_decoded_from_description(self):
         from adapters.aws import ebs
@@ -87,7 +87,7 @@ class ExportWithCategoryLabels(unittest.TestCase):
         self.assertEqual(classify(self.flat("Elastic Compute Cloud", "EBS", "GB-month of General Purpose (gp3) provisioned storage"))[0], Bucket.TWINNABLE)
         self.assertEqual(classify(self.flat("Savings Plans for Compute usage", "Compute Savings Plans", "3yr No Upfront : CSP : $39.0 Hourly commitment"))[0], Bucket.COMMITMENT_LEDGER)
         self.assertEqual(classify(self.flat("Marketplace", "[AWS MP Private Offer] - X", "AWS Marketplace software usage|us-east-1|Credits"))[0], Bucket.NOT_A_RESOURCE)
-        self.assertEqual(classify(self.flat("Elastic Compute Cloud", "Amazon Elastic Compute Cloud running Linux/UNIX", "On Demand Linux m6g.4xlarge Instance Hour"))[0], Bucket.NO_TWIN_YET)
+        self.assertEqual(classify(self.flat("Elastic Compute Cloud", "Amazon Elastic Compute Cloud running Linux/UNIX", "On Demand Linux m6g.4xlarge Instance Hour"))[0], Bucket.TWINNABLE)
         self.assertEqual(classify(self.flat("Data Transfer", "Bandwidth", "per GB"))[0], Bucket.NETWORK_TRANSFER)
         self.assertEqual(classify(self.flat("AWS Credits", "", "AWS Credits"))[0], Bucket.ADJUSTMENTS)
         self.assertEqual(classify(self.flat("Rekognition", "Amazon Rekognition APS1-Group1-ImagesProcessed", "month"))[0], Bucket.USAGE_PRICED)

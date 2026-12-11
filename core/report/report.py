@@ -26,6 +26,8 @@ class ReportRow:
     effort: str = ""
     provenance: str = ""                  # pricing basis, snapshot, perf basis, assumptions
     gated_note: str = ""                  # display-only; never summed
+    alternatives: tuple = ()              # further valid options, cheapest first (best is `recommended`)
+    caveats: tuple = ()                   # advisory flags for the recommended option
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,10 @@ def render_text(rep: Report) -> str:
             sav = lo if lo == hi else f"{lo}-{hi}"
         tail = r.recommended or r.reason
         out.append(f"{r.row_id:5s} {r.status:16s} {_m(r.amount):>10s} {sav:>16s}  {r.confidence:12s} {r.effort:9s} {r.label} -> {tail}")
+        for a in r.alternatives:
+            out.append(f"{'':5s} option: {a}")
+        for c in r.caveats:
+            out.append(f"{'':5s} caveat: {c}")
         if r.gated_note:
             out.append(f"{'':5s} gated potential (not counted): {r.gated_note}")
     out += ["", "Coverage (reconciles to the input total):"]
@@ -98,7 +104,11 @@ def render_html(rep: Report, title: str = "Optimization report") -> str:
         lo, hi = r.saving_low, (r.saving_high or r.saving_low)
         sav = "" if lo is None or r.status != "optimized" else (_m(lo) if lo == hi else f"{_m(lo)} - {_m(hi)}")
         key = lo.amount if lo is not None and r.status == "optimized" else Decimal(0)
-        detail = "<br>".join(x for x in (e(r.provenance), f"gated potential (not counted): {e(r.gated_note)}" if r.gated_note else "") if x)
+        detail = "<br>".join(x for x in (
+            e(r.provenance),
+            "".join(f"<div>option: {e(a)}</div>" for a in r.alternatives),
+            "".join(f"<div>caveat: {e(c)}</div>" for c in r.caveats),
+            f"gated potential (not counted): {e(r.gated_note)}" if r.gated_note else "") if x)
         body.append(
             f'<tr class="{e(r.status)}"><td>{e(r.row_id)}</td><td><span class="b {e(r.status)}">{e(r.status)}</span></td>'
             f'<td>{e(r.label)}</td><td class="n" data-k="{r.amount.amount}">{_m(r.amount)}</td>'

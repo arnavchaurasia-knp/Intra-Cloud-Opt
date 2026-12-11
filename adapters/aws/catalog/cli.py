@@ -71,7 +71,7 @@ def main(argv=None) -> int:
 SLICE_TYPES = ("m5.xlarge", "m6i.xlarge", "m7i.xlarge", "m6a.xlarge", "m6g.xlarge", "p5.4xlarge")
 
 
-def make_slice(src: Path, dest: Path) -> int:
+def make_slice(src: Path, dest: Path, types=SLICE_TYPES, oses=("Linux", "Windows")) -> int:
     """A small frozen slice of a real price file for offline tests: the preamble, the header, and a handful of SKUs
     (the acceptance items plus one example of each excluded category)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -88,8 +88,8 @@ def make_slice(src: Path, dest: Path) -> int:
             if term == "OnDemand" and fam in ("Storage", "System Operation", "Provisioned Throughput") \
                     and row[ix["Volume API Name"]] in ("gp2", "gp3", "gp3a", "io1", "io2", "st1", "standard"):
                 wr.writerow(row); keep += 1
-            elif term == "OnDemand" and fam == "Compute Instance" and it in SLICE_TYPES and \
-                    row[ix["Operating System"]] in ("Linux", "Windows") and row[ix["Pre Installed S/W"]] in ("NA", "SQL Std"):
+            elif term == "OnDemand" and fam == "Compute Instance" and it in types and \
+                    row[ix["Operating System"]] in oses and row[ix["Pre Installed S/W"]] in ("NA", "SQL Std"):
                 wr.writerow(row); keep += 1
             elif term == "OnDemand" and fam == "Compute Instance (bare metal)" and it == "m5.metal":
                 wr.writerow(row); keep += 1

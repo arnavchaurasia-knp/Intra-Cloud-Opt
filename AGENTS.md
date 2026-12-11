@@ -623,7 +623,7 @@ Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
 
 | Open item | Proposed resolution | Status |
 |---|---|---|
-| Effort-label scale (K1) | Five neutral levels `very_low` to `very_high`, derived from observable attributes (interruption, image or driver change, customer rebuild, data copy, rollback), never hand-assigned; no `none`. gp2→gp3 low; same-hypervisor generation bump, x86 vendor switch, burstable to always-on, managed-database class change and managed-database Arm move medium; hypervisor change and engine major upgrade high; x86→Arm on customer-owned compute very high, high once compatibility is asserted. The provider's own label is display text from the adapter. | Needs owner confirmation |
+| Effort-label scale (K1) | Five neutral levels `very_low` to `very_high`, derived from observable attributes (interruption, image or driver change, customer rebuild, data copy, rollback), never hand-assigned; no `none`. gp2→gp3 low; same-hypervisor generation bump, x86 vendor switch, burstable to always-on, managed-database class change and managed-database Arm move medium; hypervisor change and engine major upgrade high; x86→Arm on customer-owned compute very high, high once compatibility is asserted. The provider's own label is display text from the adapter. | **Confirmed by the owner, 2026-12-11** (built: `core/effort.py`, used by the compute sweep) |
 | gp2→gp3 in the burst band (K2) | Dial-setting from an adapter performance model; default matching policy PEAK (burst included); explicit IOPS and throughput always sent. At us-east-1 rates: 7-170 GiB and 251 GiB upward `automatic`; 1-6 GiB `safe`; 171-250 GiB `needs-data`, not in the headline; aggregate GB-months only `safe`, shown as a range. The band edges are outputs of rates, not constants. | Needs owner choice of matching policy and flat-bill band |
 | Commitment purchase advice in v1 | Closed: v2 (14.1). The flag is promoted: when like-for-like is empty, lead with steady On-Demand spend as a commitment candidate, spend shown, no modelled saving. | Confirmed |
 | Payer-view CUR for Pipeline 3 | Closed: v2; v1 records the view. | Confirmed |
@@ -664,7 +664,7 @@ Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
 6. **Service-totals-only bills:** an indicative band, not recommendations.
 7. **Language model role:** proposes mappings only; a person confirms; never supplies numbers.
 8. **Thresholds:** PDF reconciliation tolerance; partial at 10% unpriced; stop at 50%.
-9. **Effort scale:** five derived levels, no `none`, x86→Arm very high by default.
+9. **Effort scale:** five derived levels, no `none`, x86→Arm very high by default. *(Confirmed 2026-12-11.)*
 10. **gp2→gp3 matching policy:** PEAK as the default.
 11. **Flat-bill gp2→gp3 band:** strict (0% to 20%) or sustained matching (about 5% to 20%).
 12. **Customer-confirmed savings:** a separate headline subtotal, or outside the headline.

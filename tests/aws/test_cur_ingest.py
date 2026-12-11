@@ -76,7 +76,9 @@ class CurRun(Slice):
             self.assertEqual(rows[rid].saving_low.amount.quantize(Decimal("0.01")), Decimal(saving), rid)
             self.assertEqual(rows[rid].saving_low, rows[rid].saving_high)            # exact, not a range
         self.assertEqual(rows["C13"].status, "already_optimal")
-        self.assertEqual(rep.headline_low.amount.quantize(Decimal("0.01")), Decimal("23.88"))
+        self.assertEqual(rows["C01"].saving_low.amount.quantize(Decimal("0.001")), Decimal("14.016"))   # m5 -> m6a, fixture_expected
+        self.assertEqual(rows["C02"].reason, "likely_covered(A-PURCHASE)")                               # Savings-Plan covered: out of the headline
+        self.assertEqual(rep.headline_low.amount.quantize(Decimal("0.01")), Decimal("51.91"))          # 14.02 + 14.02 compute + 23.88 gp2
 
     def test_hourly_lines_collapse_to_one_volume_with_its_true_size(self):
         hdr = next(csv.reader(open(CUR)))

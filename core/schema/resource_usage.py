@@ -76,5 +76,6 @@ class ResourceUsage:
     bucket_hint: Bucket = Bucket.TWINNABLE
     is_workload: bool = True
     assumptions: tuple[str, ...] = ()           # assumption ids applied to this row (D-ASSUME), carried to the report
+    source_extras: Money | None = None          # billed add-ons that belong to the SOURCE bundle and that a twin does not carry (D-BUNDLE)
     commitment_follows: CommitmentFollows = CommitmentFollows.UNKNOWN
     stranded: Money | None = None               # null, never zero: v1 does no commitment maths

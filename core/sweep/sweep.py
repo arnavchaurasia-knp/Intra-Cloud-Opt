@@ -329,10 +329,15 @@ def sweep(usage: ResourceUsage, catalog: Catalog, availability: AvailabilityFn,
     # Savings are computed as a RATIO inside one snapshot (candidate / catalog current) and applied to that
     # billed figure, so a stale or privately priced bill never mixes with catalog prices.
     catalog_current = price(src, usage, catalog.currency)
+    extras = usage.source_extras
+    if extras is not None:
+        if extras.currency != catalog.currency:
+            return done(Status.PASSTHROUGH, passthrough_reason=PassthroughReason.CURRENCY_MISMATCH)
+        catalog_current = catalog_current + extras         # whole bundle against whole bundle (D-BUNDLE)
     if usage.cost.public_list is not None:
         if usage.cost.public_list.currency != catalog.currency:
             return done(Status.PASSTHROUGH, passthrough_reason=PassthroughReason.CURRENCY_MISMATCH)
-        current, basis = usage.cost.public_list, "bill_public_on_demand"
+        current, basis = usage.cost.public_list + (extras or Money.zero(catalog.currency)), "bill_public_on_demand"
     else:
         current, basis = catalog_current, "catalog_constructed"
     if catalog_current.amount <= 0:

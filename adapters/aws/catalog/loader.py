@@ -25,6 +25,7 @@ from pathlib import Path
 import duckdb
 
 from adapters.aws.catalog.units import UnitError, normalise, throughput_ratio_ok
+from adapters.aws.facts import provider as ec2_facts
 from core.money import Money
 from core.schema.offer import Catalog, Dial, Meter, Offer
 
@@ -352,6 +353,7 @@ def load_catalog(db: Path, regions: list[str] | None = None, allowances_path: Pa
         if cls == "compute.vm":
             meters.append(Meter("time_hours", Money(rates["time_hours"], CURRENCY)))
             caps = {"cpu.logical": Decimal(vcpu), "mem.gib": Decimal(mem)}
+            caps.update(ec2_facts.vm_caps(ref.split("/", 1)[0]))      # facts files -> ontology dimensions (provider.py)
             variant = {"os": os_, "licence": licence, "tenancy": tenancy}
         else:
             meters.append(Meter("capacity_gib_month", Money(rates["capacity_gib_month"], CURRENCY)))
