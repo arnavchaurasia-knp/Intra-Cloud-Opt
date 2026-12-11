@@ -43,10 +43,7 @@ bill_line_items*.csv
 .vscode/
 .idea/
 
-# === AI session notes / scratch (not source) ===
-chatgpt.md
-ChatGPT.md
-claude.md
+# === Scratch (not source) ===
 NOTES.md
 /scratch/
 /tmp/
