@@ -6,6 +6,8 @@ UNCLASSIFIED and reported loudly, never guessed. Reasons are structured values, 
 """
 from __future__ import annotations
 
+import re
+
 from adapters.aws.bill import BillLine
 from adapters.aws.normalizer import canonical_service
 from adapters.aws.region import strip_region_prefix
@@ -21,6 +23,9 @@ _NETWORK_PREFIX = ("DataTransfer", "NatGateway", "PublicIPv4", "LoadBalancerUsag
 _USAGE_PRICED = {"s3", "cloudwatch", "lambda", "sqs", "sns", "kms", "route53", "ses", "secretsmanager", "states",
                  "events", "xray", "cloudtrail", "config", "apigateway", "athena", "glue", "cloudfront", "waf"}
 _NOT_RESOURCE_SERVICES = {"support", "supportbusiness", "tax", "marketplace", "edp", "discounts", "refund"}
+# Loader-grouped service labels ("AWS Developer/Management Services (misc)") carry no product; these usage types name it.
+_USAGE_TYPE_HINTS = (("Build-Min", "codebuild"), ("actionExecutionMinute", "codepipeline"), ("OnDemand-StreamHour", "kinesis"))
+_NETWORK_RE = re.compile(r"(DataTransfer-|-AWS-(In|Out)-Bytes$|^AWS-(In|Out)-Bytes$)")
 _COMPUTE_PREFIX = ("BoxUsage", "SpotUsage", "HeavyUsage", "CPUCredits", "DedicatedUsage", "Unused")
 
 
@@ -38,9 +43,13 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
     if not ut:
         return (Bucket.ADJUSTMENTS, "adjustment") if line.cost < 0 else (Bucket.UNCLASSIFIED, "unrecognized_usage_type")
     svc = canonical_service(line.service, line.product_code)
+    if svc is None:
+        svc = next((v for k, v in _USAGE_TYPE_HINTS if k in ut), None)
+        if svc is not None:
+            return Bucket.USAGE_PRICED, "usage_priced"
     if svc in _NOT_RESOURCE_SERVICES:
         return Bucket.NOT_A_RESOURCE, "not_a_resource"
-    if ut.startswith(_NETWORK_PREFIX) or svc in ("datatransfer", "vpc", "elb", "directconnect", "transitgateway", "vpn"):
+    if ut.startswith(_NETWORK_PREFIX) or _NETWORK_RE.search(ut) or svc in ("datatransfer", "vpc", "elb", "directconnect", "transitgateway", "vpn"):
         return Bucket.NETWORK_TRANSFER, "architecture_dependent"
     if svc in ("ec2", "ebs"):
         if "EBS:VolumeUsage" in ut or "EBS:VolumeP-" in ut:
