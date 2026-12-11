@@ -33,6 +33,8 @@ class InputFormat(str, Enum):
     GZIP_CSV = "gzip_csv"
     PARQUET = "parquet"
     PDF = "pdf"
+    XLSX = "xlsx"
+    OTHER = "other"        # recognised as something that is not a tabular bill (image, archive, markup, prose)
     UNKNOWN = "unknown"
 
 
@@ -58,6 +60,7 @@ class GateOutcome(str, Enum):
     AMBIGUOUS_SOURCE = "ambiguous_source"          # markers from more than one source
     INVALID_TARGET = "invalid_target"              # optimize with target != source, etc.
     MISSING_INTENT = "missing_intent"              # mode/target not supplied where required
+    UNSUPPORTED_SHAPE = "unsupported_shape"        # source is known and routable, but this document has no usage lines to optimise
 
 
 class ServiceSupport(str, Enum):
@@ -75,6 +78,9 @@ class SniffResult:
     conflicting_evidence: tuple[str, ...] = ()  # markers pointing at another source
     input_format: InputFormat = InputFormat.UNKNOWN
     cost_basis_hint: CostBasisHint = CostBasisHint.UNKNOWN
+    shape: Optional[str] = None                  # adapter-defined document shape id (None when nothing matched)
+    shape_ingestible: bool = True                # False: recognised, but nothing here can be optimised
+    shape_note: str = ""                         # display-only reason when not ingestible
 
 
 @dataclass(frozen=True)

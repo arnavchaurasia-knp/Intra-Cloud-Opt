@@ -22,6 +22,9 @@ class Bucket(str, Enum):
     UNCLASSIFIED = "unclassified"            # a defect, surfaced loudly
 
 
+CENT = Decimal("0.01")
+
+
 class ReconciliationError(ValueError):
     pass
 
@@ -61,7 +64,7 @@ def reconcile(rows: Iterable[CoverageRow], input_total: Money) -> Coverage:
             if r.actionable:
                 actionable += r.amount.amount
     summed = sum((m.amount for m in totals.values()), Decimal(0))
-    if summed != input_total.amount:
+    if abs(summed - input_total.amount) >= CENT / 2:       # "to the cent": float-sourced inputs differ far below it
         raise ReconciliationError(f"buckets sum to {summed}, input total is {input_total.amount}")
     return Coverage(
         input_total, totals,

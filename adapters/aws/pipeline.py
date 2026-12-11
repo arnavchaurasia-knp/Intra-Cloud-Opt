@@ -13,8 +13,9 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-import csv
-
+from adapters.registry import ROUTES, SIGNATURES
+from core.route.gate import route
+from core.schema.route_record import GateOutcome
 from adapters.aws import bill_cur, bill_flat, bill_pdf, ebs
 from adapters.aws.bill import Shape
 from adapters.aws.classify import classify
@@ -72,38 +73,22 @@ def gp2_range(catalog, region, anchors=None) -> tuple[Decimal, Decimal]:
     return lo, hi
 
 
-def _why_unsupported(path: Path) -> str:
-    """A specific stop reason for inputs we recognise but cannot optimise (never a generic guess)."""
-    if path.suffix.lower() == ".pdf":
-        kind = bill_pdf.classify_document(path)
-        if kind == "gst_invoice":
-            return ("GST tax invoice: amounts are in INR with per-service totals only and no usage lines "
-                    "(currency is ambiguous for a USD catalog and nothing is per-resource); use the console Bills PDF or a CUR")
-        return "PDF is not an AWS console Bills PDF; stop"
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        head = [h.strip() for h in next(csv.reader(f), [])]
-    if head[:2] == ["Usage type", "Unit"]:
-        return ("Cost Explorer usage-type export: no service, region or resource columns and cost and quantity live in "
-                "separate files; not supported yet")
-    if head[:1] == ["Service"] and any(h.endswith("($)") for h in head[1:]):
-        return "per-service totals only (no usage lines): no per-resource recommendations are possible"
-    return "input is not a recognised AWS bill shape (CUR 2.0, legacy CUR, flat 6-column, console PDF); stop, no guessing"
-
-
 def _read(path: Path):
-    """Input guard: detect the shape by signature; anything else stops the run with its own reason."""
-    if path.suffix.lower() == ".pdf":
-        if bill_pdf.sniff(path):
-            try:
-                return Shape.CONSOLE_PDF, bill_pdf.parse(path)[0]
-            except bill_pdf.PdfError as e:
-                raise InputError(str(e))
-        raise InputError(_why_unsupported(path))
-    if bill_cur.sniff(path):
+    """Router first (content only), then the reader for the shape it named. A stop carries the router's own reason."""
+    rec = route(path, SIGNATURES, ROUTES)
+    if rec.gate.outcome is not GateOutcome.PROCEED:
+        raise InputError(f"{rec.gate.outcome.value}: {rec.gate.reason}")
+    shape = rec.sniff.shape
+    if shape == "cur":
         return Shape.CUR, bill_cur.parse(path)
-    if bill_flat.sniff(path):
+    if shape == "flat_6col":
         return Shape.FLAT_6COL, bill_flat.parse(path)
-    raise InputError(_why_unsupported(path))
+    if shape == "console_pdf":
+        try:
+            return Shape.CONSOLE_PDF, bill_pdf.parse(path)[0]
+        except bill_pdf.PdfError as e:
+            raise InputError(str(e))
+    raise InputError(f"router named shape {shape!r} but no reader exists for it")
 
 
 def _month_hours(lines) -> Decimal | None:
@@ -152,8 +137,9 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
         if bucket is not Bucket.TWINNABLE:
             out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", reason))
             continue
-        ref, why = (ebs.decode_volume_description(l.description) if shape is Shape.CONSOLE_PDF
-                    else ebs.decode_volume_usage(l.usage_type))
+        ref, why = ebs.decode_volume_usage(l.usage_type)
+        if ref is None and why == "not_a_volume_usage_line" and shape is not Shape.CUR:          # category-label shapes: the description names the volume type
+            ref, why = ebs.decode_volume_description(l.description)
         if ref is None:
             out.append(rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET if why.startswith("aws:") else Bucket.UNCLASSIFIED,
                                      "passthrough", why))

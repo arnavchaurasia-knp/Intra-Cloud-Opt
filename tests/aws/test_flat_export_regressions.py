@@ -67,9 +67,37 @@ class StopReasons(unittest.TestCase):
         from pathlib import Path
         from adapters.aws import pipeline
         d = Path(tempfile.mkdtemp())
-        ce = d / "ce.csv"
+        ce = d / "x1"
         ce.write_text("Usage type,Unit,2026-11,Total\nAPS3-BoxUsage:m5.large,USD,1,1\n")
-        bom = d / "bom.csv"
+        bom = d / "x2"
         bom.write_text("Service,EC2-Instances($),Tax($)\nService total,1,2\n")
-        self.assertIn("Cost Explorer", pipeline._why_unsupported(ce))
-        self.assertIn("per-service totals only", pipeline._why_unsupported(bom))
+        with self.assertRaisesRegex(pipeline.InputError, "unsupported_shape.*usage-type export"):
+            pipeline._read(ce)
+        with self.assertRaisesRegex(pipeline.InputError, "unsupported_shape.*per-service totals only"):
+            pipeline._read(bom)
+
+
+class ExportWithCategoryLabels(unittest.TestCase):
+    """Found on a real xlsx export: usage-type column holds labels like 'EBS', and the sheet carries its own total row."""
+    def flat(self, svc, ut, desc):
+        from adapters.aws.bill import Shape
+        return line(shape=Shape.FLAT_6COL, service=svc, usage_type=ut, description=desc, line_type="Usage")
+
+    def test_label_shapes_classify_from_description(self):
+        self.assertEqual(classify(self.flat("Elastic Compute Cloud", "EBS", "GB-month of General Purpose (gp3) provisioned storage"))[0], Bucket.TWINNABLE)
+        self.assertEqual(classify(self.flat("Savings Plans for Compute usage", "Compute Savings Plans", "3yr No Upfront : CSP : $39.0 Hourly commitment"))[0], Bucket.COMMITMENT_LEDGER)
+        self.assertEqual(classify(self.flat("Marketplace", "[AWS MP Private Offer] - X", "AWS Marketplace software usage|us-east-1|Credits"))[0], Bucket.NOT_A_RESOURCE)
+        self.assertEqual(classify(self.flat("Elastic Compute Cloud", "Amazon Elastic Compute Cloud running Linux/UNIX", "On Demand Linux m6g.4xlarge Instance Hour"))[0], Bucket.NO_TWIN_YET)
+        self.assertEqual(classify(self.flat("Data Transfer", "Bandwidth", "per GB"))[0], Bucket.NETWORK_TRANSFER)
+        self.assertEqual(classify(self.flat("AWS Credits", "", "AWS Credits"))[0], Bucket.ADJUSTMENTS)
+        self.assertEqual(classify(self.flat("Rekognition", "Amazon Rekognition APS1-Group1-ImagesProcessed", "month"))[0], Bucket.USAGE_PRICED)
+
+    def test_total_rows_are_not_usage(self):
+        import tempfile
+        from pathlib import Path
+        from adapters.aws import bill_flat
+        f = Path(tempfile.mkdtemp()) / "t"
+        f.write_text("Service,Region,Custom Usage Type,Description,Usage Quantity,Cost ($)\n"
+                     "Elastic Compute Cloud,US East (N. Virginia),BoxUsage:m5.xlarge,x,1,10\n"
+                     "Total ($),,,,,10\n")
+        self.assertEqual(len(bill_flat.parse(f)), 1)

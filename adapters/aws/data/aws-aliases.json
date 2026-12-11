@@ -198,6 +198,9 @@
     "elastic beanstalk": "elasticbeanstalk",
     "aws elastic beanstalk": "elasticbeanstalk",
     "lightsail": "lightsail",
-    "amazon lightsail": "lightsail"
+    "amazon lightsail": "lightsail",
+    "rekognition": "rekognition",
+    "personalize": "personalize",
+    "managed workflows for apache airflow": "mwaa"
   }
 }

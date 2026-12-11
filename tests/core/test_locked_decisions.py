@@ -103,3 +103,15 @@ class Anchors(unittest.TestCase):                      # D-ANCHORS
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReconcilesToTheCent(unittest.TestCase):
+    def test_float_sourced_amounts_summed_in_another_order_still_reconcile(self):
+        from decimal import Decimal
+        from core.coverage import Bucket, CoverageRow, ReconciliationError, reconcile
+        from core.money import Money
+        a, b = Decimal("56697.978747144385"), Decimal("0.0000000000000000000000012345")
+        rows = [CoverageRow("a", Money(a, "USD"), Bucket.TWINNABLE), CoverageRow("b", Money(b, "USD"), Bucket.USAGE_PRICED)]
+        reconcile(rows, Money(a + b + Decimal("1E-26"), "USD"))                         # sub-cent drift: fine
+        with self.assertRaises(ReconciliationError):
+            reconcile(rows, Money(a + b + Decimal("0.01"), "USD"))                      # a real cent: not fine
