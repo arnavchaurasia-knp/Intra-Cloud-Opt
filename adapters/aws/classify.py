@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from adapters.aws.bill import BillLine
+from adapters.aws.bill import BillLine, Shape
 from adapters.aws.normalizer import canonical_service
 from adapters.aws.region import strip_region_prefix
 from core.coverage import Bucket
@@ -33,6 +33,13 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
     lt, ut = line.line_type, strip_region_prefix(line.usage_type)
     if lt in _LEDGER or ut.startswith("ComputeSP") or "SavingsPlanNegation" in line.description:
         return Bucket.COMMITMENT_LEDGER, "commitment_ledger"
+    if line.row_id == "P-ADJ":
+        return Bucket.ADJUSTMENTS, "pdf_reconciliation_adjustment"
+    if line.shape is Shape.CONSOLE_PDF and re.search(r"Savings Plan|Reserved Instance|Upfront fee", line.description, re.I) \
+            and not re.search(r"per On Demand", line.description, re.I):
+        return Bucket.COMMITMENT_LEDGER, "commitment_ledger"
+    if line.shape is Shape.CONSOLE_PDF and re.search(r"AWS Marketplace", line.description + " " + line.service, re.I):
+        return Bucket.NOT_A_RESOURCE, "marketplace"
     if lt in _ADJUST:
         return Bucket.ADJUSTMENTS, "adjustment"
     if lt == "Tax" or (not lt and not ut and "tax" in line.description.lower()):
@@ -40,7 +47,9 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
     if lt == "Fee" or line.billing_entity.lower() == "aws marketplace" or ut.startswith(("SoftwareUsage", "Dollar")):
         return Bucket.NOT_A_RESOURCE, "marketplace" if "marketplace" in line.billing_entity.lower() or \
             ut.startswith("SoftwareUsage") else "not_a_resource"
-    if not ut:
+    pdf = line.shape is Shape.CONSOLE_PDF       # console PDFs carry a description, not a usage type
+    probe = ut or (line.description if pdf else "")
+    if not ut and not pdf:
         return (Bucket.ADJUSTMENTS, "adjustment") if line.cost < 0 else (Bucket.UNCLASSIFIED, "unrecognized_usage_type")
     svc = canonical_service(line.service, line.product_code)
     if svc is None:
@@ -49,16 +58,16 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
             return Bucket.USAGE_PRICED, "usage_priced"
     if svc in _NOT_RESOURCE_SERVICES:
         return Bucket.NOT_A_RESOURCE, "not_a_resource"
-    if ut.startswith(_NETWORK_PREFIX) or _NETWORK_RE.search(ut) or svc in ("datatransfer", "vpc", "elb", "directconnect", "transitgateway", "vpn"):
+    if ut.startswith(_NETWORK_PREFIX) or _NETWORK_RE.search(ut) or (pdf and re.search(r"data transfer|NAT Gateway|IPv4 address", probe, re.I)) or svc in ("datatransfer", "vpc", "elb", "directconnect", "transitgateway", "vpn"):
         return Bucket.NETWORK_TRANSFER, "architecture_dependent"
     if svc in ("ec2", "ebs"):
-        if "EBS:VolumeUsage" in ut or "EBS:VolumeP-" in ut:
+        if "EBS:VolumeUsage" in ut or "EBS:VolumeP-" in ut or (pdf and re.search(r"provisioned storage", probe, re.I)):
             return Bucket.TWINNABLE, ""
-        if "EBS:Snapshot" in ut:
+        if "EBS:Snapshot" in ut or (pdf and re.search(r"snapshot", probe, re.I)):
             return Bucket.NO_TWIN_YET, "no_rule_yet"
-        if ut.startswith(_COMPUTE_PREFIX):
+        if ut.startswith(_COMPUTE_PREFIX) or (pdf and re.search(r"Instance Hour|CPU Credits|Spot", probe, re.I)):
             return Bucket.NO_TWIN_YET, "aws:compute_facts_not_mapped_yet"
-        return Bucket.UNCLASSIFIED, "unrecognized_usage_type"
+        return (Bucket.NO_TWIN_YET, "no_rule_yet") if pdf else (Bucket.UNCLASSIFIED, "unrecognized_usage_type")
     if svc in _USAGE_PRICED:
         return Bucket.USAGE_PRICED, "usage_priced"
     if svc is not None:

@@ -14,6 +14,7 @@ from adapters.aws.bill import BillLine, Shape
 FLAT_HEADER = {"service", "region", "custom usage type", "usage quantity", "cost ($)"}
 # Locations of the regions the catalog snapshot loads. Unknown location -> the row is not priced (A-REGION: no guess).
 REGION_BY_LOCATION = {"US East (N. Virginia)": "us-east-1", "Asia Pacific (Singapore)": "ap-southeast-1",
+                      "Asia Pacific (Mumbai)": "ap-south-1",
                       "us-east-1": "us-east-1", "ap-southeast-1": "ap-southeast-1"}
 
 

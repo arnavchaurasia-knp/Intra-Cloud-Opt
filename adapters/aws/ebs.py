@@ -45,3 +45,15 @@ def decode_volume_usage(usage_type: str) -> tuple[str | None, str]:
     suffix = m.group(1) or ""
     ref = VOLUME_SUFFIX.get(suffix)
     return (ref, "") if ref else (None, f"aws:volume_type_not_modelled:{suffix or 'magnetic'}")
+
+
+_DESC_VOL = re.compile(r"\((gp2|gp3)\)\s*provisioned storage", re.I)
+
+
+def decode_volume_description(description: str) -> tuple[str | None, str]:
+    """Console PDFs have no usage type; the price description names the volume type
+    ("... General Purpose (gp3) provisioned storage ..."). Anything else is not modelled."""
+    m = _DESC_VOL.search(description or "")
+    if m:
+        return m.group(1).lower(), ""
+    return None, "aws:volume_type_not_modelled:from_description"

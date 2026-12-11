@@ -10,6 +10,7 @@ from pathlib import Path
 
 class Shape(str, Enum):
     FLAT_6COL = "flat_6col"
+    CONSOLE_PDF = "console_pdf"
     CUR = "cur"            # CUR 2.0 and legacy CUR share one reader (header names are normalised)
     UNKNOWN = "unknown"
 
