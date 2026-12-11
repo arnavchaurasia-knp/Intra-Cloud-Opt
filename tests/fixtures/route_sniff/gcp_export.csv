@@ -1,0 +1,2 @@
+BillingAccountId,ServiceName,SkuDescription,ProjectId,UsageStartTime,Cost
+SYNTH-GCP-0,Compute Engine,N2 Instance Core,synth-project,2026-01-01,0.00

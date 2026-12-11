@@ -1,0 +1,2 @@
+lineItem/referenceNo,lineItem/tenantId,product/service,product/resource,usage/consumedQuantity,cost/myCost
+SYNTH-OCI-0,ocid1.tenancy.oc1..synthetic,COMPUTE,VM.Standard.E4.Flex,0,0.00
