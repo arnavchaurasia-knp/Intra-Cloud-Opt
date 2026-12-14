@@ -14,6 +14,24 @@
       "display": true
     },
     {
+      "id": "managed.db",
+      "label": "Managed database instance equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "managed.cache",
+      "label": "Managed cache node equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "managed.search",
+      "label": "Managed search node equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
       "id": "pipeline.discounted_basis",
       "label": "Discounted-basis pipeline (later version)",
       "compute": false,

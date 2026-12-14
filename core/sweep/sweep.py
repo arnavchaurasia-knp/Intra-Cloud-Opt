@@ -124,7 +124,7 @@ def _cmp(dim: str, op: Op, src: Any, tgt: Any) -> bool:
 
 
 def price(offer: Offer, usage: ResourceUsage, currency: str, topups: dict[str, Decimal] | None = None,
-          basis: str = "on_demand") -> Money:
+          basis: str = "on_demand", bundles: dict[str, tuple[Decimal, Offer]] | None = None) -> Money:
     total = Money.zero(currency)
     for m in offer.meters:
         if m.basis != basis:
@@ -133,6 +133,8 @@ def price(offer: Offer, usage: ResourceUsage, currency: str, topups: dict[str, D
     for dim, units in (topups or {}).items():
         dial = next(d for d in offer.dials if d.dim == dim)
         total = total + dial.rate * units * usage.periods
+    for units, provider in (bundles or {}).values():           # whole bundle against whole bundle (D-BUNDLE)
+        total = total + provider.meters[0].rate * units * usage.periods
     return total
 
 
@@ -147,7 +149,7 @@ def _soft(tgt: Offer, gate: Gate, kind: RejectKind, reason: str) -> Rejected:
 
 
 def _run_gate(profile: ClassProfile, gate: Gate, usage: ResourceUsage, src_caps: dict, tgt: Offer,
-              checks: list, topups: dict):
+              checks: list, topups: dict, catalog: Catalog | None = None, bundles: dict | None = None):
     """Return (rejection, cap). A rejection's kind says whether it is final (FAILED) or only gated (UNKNOWN,
     NEEDS_ASSERTION); cap is "needs-review" or None."""
     s, t = src_caps.get(gate.dim), tgt.caps.get(gate.dim)
@@ -162,6 +164,15 @@ def _run_gate(profile: ClassProfile, gate: Gate, usage: ResourceUsage, src_caps:
             return Rejected(tgt.offer_ref, gate.dim, "an upgrade needs evidence on the bill", RejectKind.FAILED), None
         checks.append(Check(gate.dim, "pass", s, t))
         return None, None
+    if gate.bundle and catalog is not None and bundles is not None:
+        providers = catalog.providers(gate.dim, usage.region_ref)
+        if providers:
+            provider = min(providers, key=lambda o: (o.meters[0].rate.amount, o.offer_ref))
+            bundles[gate.dim] = (Decimal(math.ceil(Decimal(str(s)) - Decimal(str(t)))), provider)    # priced in either way: the
+            if gate.liftable_by in usage.assertions:                                              # potential must be the honest bundle
+                checks.append(Check(gate.dim, "bundled", s, t))
+                return None, "needs-review"
+            return _soft(tgt, gate, RejectKind.NEEDS_ASSERTION, f"needs the customer assertion {gate.liftable_by!r}"), None
     if gate.liftable_by:
         if gate.liftable_by in usage.assertions:
             checks.append(Check(gate.dim, "lifted", s, t))
@@ -208,28 +219,30 @@ def _differs(src_caps: dict, tgt: Offer, dim: str) -> bool:
     return s is not None and t is not None and s != t
 
 
-def _effort(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer) -> str:
+def _effort(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, bundled: bool = False) -> str:
     rebuild = any(_differs(src_caps, tgt, d) for d in profile.rebuild_dims)
     declared = rebuild and any(g.liftable_by in usage.assertions for g in profile.gates
                                if g.dim in profile.rebuild_dims and g.liftable_by)
     return derive_effort(EffortAttrs(
         interruption=profile.base_interruption,
         image_or_driver_change=any(_differs(src_caps, tgt, d) for d in profile.image_change_dims),
+        data_copy=bundled,                                  # a re-added capability means moving the data onto it
         customer_rebuild="none" if not rebuild else ("compat_declared" if declared else "compat_unknown"),
         rollback="redeploy" if rebuild else "in_place"))
 
 
-def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, currency: str):
+def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, currency: str, catalog: Catalog | None = None):
     """Return (Candidate, None) or (None, Rejected). Execution compatibility (architecture) is checked FIRST.
     Gated failures (unknown fact, missing assertion) keep evaluating so the twin can be shown as a gated potential;
     a final failure stops at once. The first failure in gate order names the rejection."""
     checks: list[Check] = []
     topups: dict[str, Decimal] = {}
+    bundles: dict[str, tuple[Decimal, Offer]] = {}
     caps: list[str | None] = []
     fails: list[Rejected] = []
 
     def run(gate: Gate) -> bool:           # True = continue
-        rej, cap = _run_gate(profile, gate, usage, src_caps, tgt, checks, topups)
+        rej, cap = _run_gate(profile, gate, usage, src_caps, tgt, checks, topups, catalog, bundles)
         caps.append(cap)
         if rej is not None:
             fails.append(rej)
@@ -261,18 +274,19 @@ def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: 
         if lin.kind is RejectKind.FAILED:
             return final()
 
-    total = price(tgt, usage, currency, topups)
+    total = price(tgt, usage, currency, topups, bundles=bundles)
     if fails:                                           # only gated failures: report as a gated potential
         first = fails[0]
         return None, Rejected(first.offer_ref, first.gate, first.reason, first.kind, potential=total)
     addbacks = tuple(
         AddBack(dim, units, next(d for d in tgt.dials if d.dim == dim).rate * units * usage.periods)
-        for dim, units in topups.items())
+        for dim, units in topups.items()) + tuple(
+        AddBack(dim, units, provider.meters[0].rate * units * usage.periods) for dim, (units, provider) in bundles.items())
     cap = _worst(CONFIDENCE, *caps)
     confidence = _worst(CONFIDENCE, profile.confidence_base, RICHNESS_CAP.get(usage.data_richness.value), cap,
                         "safe" if addbacks else None)
     return Candidate(tgt.offer_ref, total, addbacks, tuple(checks), cap,
-                     _effort(profile, usage, src_caps, tgt), confidence), None
+                     _effort(profile, usage, src_caps, tgt, bool(bundles)), confidence), None
 
 
 def _tiebreak_key(profile: ClassProfile, src_caps: dict, cand: Candidate, tgt: Offer):
@@ -351,7 +365,7 @@ def sweep(usage: ResourceUsage, catalog: Catalog, availability: AvailabilityFn,
     for tgt in sorted(catalog.offers_for(usage.service_class, usage.region_ref), key=lambda o: o.offer_ref):
         if tgt.offer_ref == src.offer_ref:
             continue                                           # region scope: only this region's offers are listed
-        cand, rej = _evaluate(profile, usage, src_caps, tgt, catalog.currency)
+        cand, rej = _evaluate(profile, usage, src_caps, tgt, catalog.currency, catalog)
         if cand is not None and cand.total.amount <= 0:
             cand, rej = None, Rejected(tgt.offer_ref, "price", "zero rate on a billed resource is a defect")
         if rej is not None and rej.potential is not None and rej.potential < catalog_current \

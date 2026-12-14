@@ -6,12 +6,12 @@ v0 ships two classes only: virtual machines and block storage.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from core.effort import EFFORT  # noqa: F401  (re-exported: the neutral five-level scale, appendix K1)
 
-ONTOLOGY_VERSION = "0.2"
+ONTOLOGY_VERSION = "0.3"
 
 
 class Op(str, Enum):
@@ -48,6 +48,7 @@ class Gate:
     op: Op
     on_unknown: OnUnknown = OnUnknown.REJECT
     liftable_by: str | None = None     # an assertion key that lifts a failure
+    bundle: bool = False               # a deficit can be made good by re-adding the capability from another offer (D-BUNDLE)
 
 
 CONFIDENCE = ("needs-review", "safe", "automatic")          # D-CONFIDENCE, worst first
@@ -107,7 +108,9 @@ def vm_profile(equivalence: str) -> ClassProfile:
             Gate("cpu.logical", size_op, OnUnknown.REJECT),
             Gate("mem.gib", size_op, OnUnknown.REJECT),
             Gate("cpu.physical_cores", Op.GE, OnUnknown.REJECT),    # thread -> core is fine; core -> thread is not
-            Gate("local_disk.gib", Op.GE, OnUnknown.REJECT),
+            # a target with less local disk is valid only with the disk re-added from a provider offer, and only once the
+            # customer says the local disk can be replaced (durability, latency and throughput differ): D-BUNDLE
+            Gate("local_disk.gib", Op.GE, OnUnknown.REJECT, liftable_by="local_disk_replaceable", bundle=True),
             Gate("cpu.sustained_fraction", Op.GE, OnUnknown.REJECT),   # directional: burst -> always-on passes
             Gate("net.baseline_gbps", Op.GE, OnUnknown.REJECT),
             Gate("io.bandwidth_mbps", Op.GE, OnUnknown.REJECT),
@@ -149,9 +152,19 @@ BLOCK_PROFILE = ClassProfile(
 )
 
 
+def managed_profile(service_class: str, variant_dims: tuple[str, ...], equivalence: str = "strict") -> ClassProfile:
+    """A provider-managed instance: the same capability gates as a virtual machine, but the provider owns the image and the
+    drivers (no image change) and the customer rebuilds nothing, so a hardware-architecture move is a managed change (medium)."""
+    vm = vm_profile(equivalence)
+    plain = tuple(Gate(g.dim, g.op, g.on_unknown) if g.bundle else g for g in vm.gates)   # a managed node has no disk to re-add
+    return replace(vm, service_class=service_class, variant_dims=variant_dims, gates=plain, base_interruption="failover_seconds",
+                   image_change_dims=(), rebuild_dims=())
+
+
 def profile_for(service_class: str, equivalence: str = "strict") -> ClassProfile | None:
-    if service_class == "compute.vm":
-        return vm_profile(equivalence)
-    if service_class == "storage.block":
-        return BLOCK_PROFILE
-    return None
+    builders = {"compute.vm": lambda: vm_profile(equivalence), "storage.block": lambda: BLOCK_PROFILE,    # data, not a branch (L10)
+                "managed.db": lambda: managed_profile("managed.db", ("engine", "edition", "deployment", "licence"), equivalence),
+                "managed.cache": lambda: managed_profile("managed.cache", ("engine",), equivalence),
+                "managed.search": lambda: managed_profile("managed.search", (), equivalence)}
+    build = builders.get(service_class)
+    return build() if build else None

@@ -18,6 +18,10 @@ class Money:
         self._check(other)
         return Money(self.amount + other.amount, self.currency)
 
+    def __sub__(self, other: "Money") -> "Money":
+        self._check(other)
+        return Money(self.amount - other.amount, self.currency)
+
     def __mul__(self, factor) -> "Money":
         return Money(self.amount * Decimal(factor), self.currency)
 
