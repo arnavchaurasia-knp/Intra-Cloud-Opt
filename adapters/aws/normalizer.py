@@ -34,8 +34,18 @@ def canonical_from_code(product_code: str | None) -> str | None:
     return _tables()[1].get(product_code.strip().lower()) if product_code else None
 
 
+# The ported alias table keeps cur-web's finer keys. Here an RDS engine-named product page is still RDS: the twin path and the levers
+# test for "rds", so "Amazon Relational Database Service for MySQL Community Edition" must not fall outside them.
+_FOLD = {"rds_mysql_community_edition": "rds"}
+
+
 def canonical_service(product: str | None, product_code: str | None = None) -> str | None:
     """Canonical service key, or None when unknown (never a guess: the caller buckets it as unclassified)."""
+    key = _canonical_raw(product, product_code)
+    return _FOLD.get(key, key)
+
+
+def _canonical_raw(product: str | None, product_code: str | None = None) -> str | None:
     by_code = canonical_from_code(product_code)
     if by_code is not None:
         return by_code
