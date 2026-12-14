@@ -1,5 +1,17 @@
 {
   "counts": {
+    "ap-northeast-1": {
+      "defects": 0,
+      "excluded": 361852,
+      "offers": 7032,
+      "rates": 7035
+    },
+    "ap-south-1": {
+      "defects": 0,
+      "excluded": 264571,
+      "offers": 4818,
+      "rates": 4821
+    },
     "ap-southeast-1": {
       "defects": 0,
       "excluded": 309615,
@@ -14,6 +26,18 @@
     }
   },
   "files": [
+    {
+      "bytes": 288414212,
+      "region": "ap-northeast-1",
+      "sha256": "e78eb5323d061c8f7d66518cd64dfd2b9011ebf7fe1e218a67d81ad377494e2e",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 207693224,
+      "region": "ap-south-1",
+      "sha256": "c8f8cc381ed534450cc9b377d8ef5a36efe9226317caadf7deb45e1130ba86c6",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/ap-south-1/index.csv"
+    },
     {
       "bytes": 246636865,
       "region": "ap-southeast-1",
@@ -32,8 +56,10 @@
   "price_list_version": "20261209231659",
   "publication_date": "2026-12-09T23:16:59Z",
   "regions": [
+    "ap-northeast-1",
+    "ap-south-1",
     "ap-southeast-1",
     "us-east-1"
   ],
-  "snapshot_hash": "9d96afa140718fa4858575f1e0c95a83bb9c6254e51c56d3de13d65e992d80bc"
+  "snapshot_hash": "cdaf5c00bf70b7a86789cecd7fb9639e79b61d5badb218923caafa1699801840"
 }

@@ -4,26 +4,37 @@ Assumptions applied here are labelled on every row they touch (D-ASSUME):
   A-BASIS    flat input is gross before EDP and credits; a line whose implied rate matches the list rate within 2%
              is treated as On-Demand; a line 10% or more below list is "likely covered" and left out of the headline.
   A-SIZE     the flat file has no per-volume size, so gp2 savings are a RANGE over every possible volume size
-             (low: SUSTAINED matching, worst size; high: gp3 baseline, best size). Never a point.
+             (low: PEAK matching at the worst size, the only part that counts in the headline; high: gp3 baseline at
+             the best size, shown as "up to"). Never a point.
+Matching policy for a known gp2 volume is PEAK (burst included, owner decision 2026-12-14). The report also shows what
+SUSTAINED (baseline only) matching would add, as a second figure that stays out of the headline.
 """
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
+import re
 import sys
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
 from adapters.registry import ROUTES, SIGNATURES
 from core.route.gate import route
 from core.schema.route_record import GateOutcome
-from adapters.aws import bill_cur, bill_flat, bill_pdf, compute, ebs
+from adapters.aws import bill_cur, bill_flat, bill_pdf, compute, ebs, levers, managed
+from adapters.aws.normalizer import canonical_service
+from adapters.aws.assumptions import REGISTRY as ASSUMPTIONS
 from adapters.aws.bill import Shape
 from adapters.aws.classify import classify
 from adapters.aws.region import region_from_usage_type
 from adapters.aws.catalog import loader
+from adapters.aws.catalog import managed as mcatalog
 from core.anchors import load_anchors
+from core.assertions import store as assertion_store
 from core.coverage import Bucket
+from core.levers import registry as lever_registry
 from core.money import Money
 from core.report import report as rpt
 from core.schema.resource_usage import CostSplit, DataRichness, OdBasis, ResourceUsage
@@ -31,6 +42,10 @@ from core.sweep.sweep import Availability, CandidateResult, Status, sweep
 
 ROOT = Path(__file__).resolve().parents[2]
 ANCHORS = ROOT / "config" / "anchors" / "core_classes.json"
+SCOPE = ROOT / "config" / "scope.json"
+LEVER_ANCHORS = ROOT / "adapters" / "aws" / "anchors.json"
+# reasons that mean "the line is a resource we could not price", counted toward the partial / stop bars (WP4)
+UNRESOLVED = frozenset({"instance_type_unresolved", "region_unknown", "source_offer_not_in_catalog", "os_unresolved(A-OS)"})
 # gp2 sizes, GiB: every size up to 1,100 (all band edges live there), then every 16th up to the 16,384 maximum plus the maximum
 SIZES = tuple(range(1, 1101)) + tuple(range(1104, 16385, 16)) + (16384,)
 
@@ -64,10 +79,10 @@ def gp2_volume(catalog, region, size, policy, anchors=None, key="vol", cost=None
 
 
 def gp2_range(catalog, region, anchors=None) -> tuple[Decimal, Decimal]:
-    """(low ratio, high ratio) of saving over every volume size (A-SIZE)."""
+    """(low ratio, high ratio) of saving over every volume size (A-SIZE). Low = PEAK-safe floor over all sizes."""
     lo, hi = Decimal(1), Decimal(0)
     for s in SIZES:
-        r_lo = gp2_volume(catalog, region, s, ebs.Policy.SUSTAINED, anchors)
+        r_lo = gp2_volume(catalog, region, s, ebs.Policy.PEAK, anchors)
         r_hi = gp2_volume(catalog, region, s, ebs.Policy.BASELINE, anchors)
         lo = min(lo, r_lo.best.saving_ratio if r_lo.best else Decimal(0))
         hi = max(hi, r_hi.best.saving_ratio if r_hi.best else Decimal(0))
@@ -147,8 +162,20 @@ def _gated_vm(res) -> str:
                      for x in res.rejected if x.potential_saving is not None)[:400]
 
 
-def run(path: Path, catalog, anchors=None) -> rpt.Report:
+def load_scope(path: Path = SCOPE) -> dict:
+    return {k: v for k, v in json.loads(path.read_text()).items() if not k.startswith("_")}
+
+
+def _context(l, region, group) -> dict:
+    return {"resource": l.resource_id or "", "group": group or "", "region": region or "", "account": l.usage_account or ""}
+
+
+def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None) -> rpt.Report:
+    """assertions: list of core.assertions.store.Assertion (customer confirmations). scope: run thresholds (config/scope.json)."""
     shape, lines = _read(path)
+    assertions = assertions or []
+    scope = load_scope() if scope is None else scope
+    now = now or datetime.now(timezone.utc)
     cur = catalog.currency
     total = Money(sum((l.cost for l in lines), Decimal(0)), cur)
     avail = catalog_availability(catalog)
@@ -175,6 +202,8 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
             if it:
                 k = (it.split(".")[0], rg)
                 box_groups[k] = box_groups.get(k, 0) + 1
+    group_rows: list = []
+    has_managed = any(c.startswith("managed.") for c in {o.service_class for o in catalog.offers})
     for g in _group(lines):
         l = g[0]
         cost = sum((x.cost for x in g), Decimal(0))
@@ -182,12 +211,17 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
         bucket, reason = classify(l)
         label = f"{l.service} {l.usage_type}".strip()
         amt = Money(cost, cur)
+        group_rows.append((row_id, g))
+        msvc = canonical_service(l.service, l.product_code)
+        if has_managed and bucket is Bucket.NO_TWIN_YET and msvc in ("rds", "elasticache", "opensearch"):
+            out.append(_managed_row(l, g, row_id, label, amt, cost, shape, catalog, avail, anchors, assertions, now, msvc))
+            continue
         if bucket is not Bucket.TWINNABLE:
             out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", reason))
             continue
         if compute.line_kind(f"{l.usage_type} {l.description}") == "box":
             out.append(_compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, anchors, burst_evidence,
-                                    credit_cost, box_groups))
+                                    credit_cost, box_groups, assertions, now))
             continue
         ref, why = ebs.decode_volume_usage(l.usage_type)
         if ref is None and why == "not_a_volume_usage_line" and shape is not Shape.CUR:          # category-label shapes: the description names the volume type
@@ -213,7 +247,7 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
             public, assumptions = Money(sum((x.public_od or Decimal(0) for x in g), Decimal(0)), cur), ()
         elif ratio < Decimal("0.9"):
             out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "likely_covered_or_discounted(A-BASIS)",
-                                     provenance=prov))
+                                     provenance=prov, assumptions=("A-PURCHASE",)))
             continue
         elif abs(ratio - 1) <= Decimal("0.02"):
             public, assumptions = amt, ()
@@ -222,17 +256,22 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
         if l.resource_id:                           # one known volume: exact size, exact savings
             size, size_assumptions = _volume_size(g, month_hours)
             ap = tuple(assumptions) + size_assumptions
+            prov_v = prov + (f"; assumptions={','.join(ap)}" if ap else "")
             if ref == "gp2":
                 res = gp2_volume(catalog, region, size, ebs.Policy.PEAK, anchors, key=l.resource_id, cost=cost, public_list=public)
+                res_s = gp2_volume(catalog, region, size, ebs.Policy.SUSTAINED, anchors, key=l.resource_id, cost=cost, public_list=public)
+                keys = assertion_store.asserted_keys(assertions, _context(l, region, "gp2"), now)
+                row = _gp2_row(row_id, label, amt, bucket, res, res_s, prov_v, "burst_not_needed" in keys,
+                               ("resource", l.resource_id))
             else:
                 res = sweep(_block_usage(l.resource_id, ref, region, cur, cost, public, capacity=size, qty=size,
                                          assumptions=ap), catalog, avail, anchors=anchors)
-            out.append(_row(row_id, label, amt, bucket, res, prov + (f"; assumptions={','.join(ap)}" if ap else "")
-                            + ("; perf basis=gp2 PEAK (burst included)" if ref == "gp2" else "")))
+                row = _row(row_id, label, amt, bucket, res, prov_v)
+            out.append(dataclasses.replace(row, assumptions=ap))
         elif ref == "gp3":
             res = sweep(_block_usage(row_id, ref, region, cur, cost, public, qty=qty, assumptions=assumptions),
                         catalog, avail, anchors=anchors)
-            out.append(_row(row_id, label, amt, bucket, res, prov))
+            out.append(dataclasses.replace(_row(row_id, label, amt, bucket, res, prov), assumptions=tuple(assumptions)))
         else:   # gp2 with no per-volume size (flat bill): a range
             if region not in ranges:
                 ranges[region] = gp2_range(catalog, region, anchors)
@@ -241,14 +280,22 @@ def run(path: Path, catalog, anchors=None) -> rpt.Report:
             out.append(rpt.ReportRow(
                 row_id, label, amt, bucket, "optimized" if hi > 0 else "already_optimal",
                 recommended="gp3 with explicit IOPS and throughput (modify-volume --volume-type gp3 --iops I --throughput T)",
-                saving_low=base * lo, saving_high=base * hi, confidence="safe", effort="low",
-                provenance=prov + "; A-SIZE: range over all volume sizes, low=SUSTAINED matching, high=gp3 baseline"))
+                saving_low=base * lo, saving_high=base * hi, confidence="safe" if lo > 0 else "needs-review", effort="low",
+                assumptions=("A-SIZE",) + tuple(assumptions),
+                provenance=prov + "; A-SIZE: range over all volume sizes; the low end (PEAK matching at the worst size) is the "
+                                  "only part that counts in the headline, the high end (gp3 baseline at the best size) is 'up to'"))
+    out = _apply_levers(out, group_rows, cur, anchors, assertions, now, catalog)
     view = "payer" if any(x.payer_account and x.usage_account and x.payer_account != x.usage_account for x in lines) else "unknown"
-    return rpt.build(out, total, catalog.snapshot_id, catalog.priced_as_of,
-                     (f"Input: {shape.value}, account view {view}.",))
+    rep_ = rpt.build(out, total, catalog.snapshot_id, catalog.priced_as_of,
+                     (f"Input: {shape.value}, account view {view}.",), ASSUMPTIONS, scope, UNRESOLVED)
+    if rep_.unpriced_share is not None and "stop_unpriced_share" in scope and rep_.unpriced_share > Decimal(scope["stop_unpriced_share"]):
+        raise InputError(f"{rep_.unpriced_share:.0%} of spend could not be priced (stop bar {Decimal(scope['stop_unpriced_share']):.0%}); "
+                         "no recommendation is reliable on this input")
+    return rep_
 
 
-def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, anchors, burst_evidence, credit_cost, box_groups):
+def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, anchors, burst_evidence, credit_cost, box_groups,
+                 assertions=(), now=None):
     cur = catalog.currency
     itype, os_slug, why = compute.decode_instance(l.usage_type, l.description)
     if itype is None or why:
@@ -257,7 +304,7 @@ def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, 
         (l.region_raw if l.region_raw.count("-") == 2 else None)
     if region is None:
         return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "region_unknown")
-    assumptions: list[str] = []
+    assumptions: list[str] = ["A-FACTS"]
     hours = sum((x.quantity for x in g), Decimal(0))
     covered = l.line_type in ("SavingsPlanCoveredUsage", "DiscountedUsage")
     if os_slug is None:                                  # A-OS: the bill does not say; Linux unless the implied rate says otherwise
@@ -276,12 +323,14 @@ def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, 
         public = amt
     elif ratio < Decimal("0.9"):
         public, covered = None, True
+        assumptions.append("A-PURCHASE")
     else:
         public = None
         assumptions.append("A-BASIS")
     if "A-OS" in assumptions and not covered and not (l.public_od is not None and shape is Shape.CUR) \
             and abs(ratio - 1) > Decimal("0.02"):
-        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "os_unresolved(A-OS)", provenance=prov)
+        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "os_unresolved(A-OS)", provenance=prov,
+                             assumptions=tuple(assumptions))
     fam = itype.split(".")[0]
     evidence = {"sustained_use_evidence"} if (fam, region) in burst_evidence else set()
     extras = None
@@ -291,6 +340,8 @@ def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, 
             c = credit_cost.get((fam, region))
         extras = Money(c, cur) if c else None
     _, u = _vm_usage(l, row_id, region, itype, os_slug, hours, cost, public if not covered else None, evidence, assumptions)
+    keys = assertion_store.asserted_keys(list(assertions), _context(l, region, fam), now)
+    u = dataclasses.replace(u, assertions=keys)
     if extras is not None:
         u = dataclasses.replace(u, source_extras=extras)
     res = sweep(u, catalog, avail, anchors=anchors)
@@ -299,23 +350,165 @@ def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, 
         prov += "; burstable to always-on allowed: the bill shows CPU-credit charges (sustained use)"
         if extras is not None:
             prov += f"; current bundle includes {extras.amount:,.2f} of CPU-credit charges"
-    src_caps = dict(offer.caps)
+    return _instance_row(res, row_id, label, amt, bucket, catalog, region, dict(offer.caps), prov, assumptions, covered, compute.caveats,
+                         ("group", fam))
+
+
+def _managed_row(l, g, row_id, label, amt, cost, shape, catalog, avail, anchors, assertions, now, svc):
+    """A managed instance-hour line (database, cache node, search node): decode, price against the managed catalog, sweep."""
+    cur = catalog.currency
+    dec = managed.decode(svc, l.usage_type, l.description)
+    if isinstance(dec, str):
+        return rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", dec)
+    region = region_from_usage_type(l.usage_type) or bill_flat.REGION_BY_LOCATION.get(l.region_raw) or \
+        (l.region_raw if l.region_raw.count("-") == 2 else None)
+    if region is None:
+        return rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", "region_unknown")
+    offer = catalog.get(dec.offer_ref, region)
+    if offer is None:
+        return rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", "source_offer_not_in_catalog")
+    hours = sum((x.quantity for x in g), Decimal(0))
+    list_cost = offer.meters[0].rate.amount * hours
+    ratio = cost / list_cost if list_cost else Decimal(0)
+    assumptions = ["A-ENGINE"]
+    covered = l.line_type in ("SavingsPlanCoveredUsage", "DiscountedUsage")
+    prov = (f"basis=on_demand list; snapshot={catalog.snapshot_id}; as_of={catalog.priced_as_of}; "
+            f"input={shape.value} {'unblended' if shape is Shape.CUR else 'gross_pre_edp'}")
+    if l.public_od is not None and shape is Shape.CUR:
+        public = Money(sum((x.public_od or Decimal(0) for x in g), Decimal(0)), cur)
+    elif abs(ratio - 1) <= Decimal("0.02"):
+        public = amt
+    elif ratio < Decimal("0.9"):
+        public, covered = None, True
+        assumptions.append("A-PURCHASE")
+    else:
+        public = None
+        assumptions.append("A-BASIS")
+    fam = re.sub(r"^(db|cache)\.", "", dec.itype).split(".")[0]
+    keys = assertion_store.asserted_keys(list(assertions), _context(l, region, fam), now)
+    u = ResourceUsage(
+        source_row_id=row_id, resource_key=f"{row_id}:{dec.offer_ref}", service_class=dec.service_class, region_ref=region,
+        offer_ref=dec.offer_ref, variant=dict(offer.variant), meter_quantities={"time_hours": hours},
+        cost=CostSplit(unblended=Money(cost, cur), public_list=public if not covered else None),
+        data_richness=DataRichness.L3_RESOURCES if l.resource_id else DataRichness.L1_LINE, assertions=keys,
+        source_shape="bill", cost_basis_of_input="unblended_or_gross", assumptions=tuple(assumptions))
+    res = sweep(u, catalog, avail, anchors=anchors)
+    prov += f"; assumptions={','.join(assumptions)}"
+    return _instance_row(res, row_id, label, amt, Bucket.TWINNABLE, catalog, region, dict(offer.caps), prov, assumptions, covered,
+                         managed.caveats, ("group", fam))
+
+
+def _instance_row(res, row_id, label, amt, bucket, catalog, region, src_caps, prov, assumptions, covered, caveat_fn, scope=("all", "*")):
+    """Shared by compute and managed instances: a sweep result -> one report row (options, caveats, the assertion split)."""
+    cur = catalog.currency
+    ap = tuple(assumptions)
     if res.status is Status.PASSTHROUGH:
-        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", str(res.passthrough_reason), provenance=prov)
+        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", str(res.passthrough_reason), provenance=prov, assumptions=ap)
     gated = _gated_vm(res)
+    zero = Money.zero(cur)
+    pot_row = _potential_if_confirmed(res, zero, scope)           # best Arm twin that needs the customer's word
     if res.status is Status.ALREADY_OPTIMAL:
-        return rpt.ReportRow(row_id, label, amt, bucket, "already_optimal", provenance=prov, gated_note=gated, confidence="safe")
+        return rpt.ReportRow(row_id, label, amt, bucket, "already_optimal", provenance=prov, gated_note=gated, confidence="safe",
+                             assumptions=ap, **({} if covered else pot_row))
     b = res.best
     opts = _options(res, catalog, region, src_caps)
     tgt = catalog.get(b.offer_ref, region)
-    cav = tuple(compute.caveats(src_caps, dict(tgt.caps))) if tgt is not None else ()
+    cav = tuple(caveat_fn(src_caps, dict(tgt.caps))) if tgt is not None else ()
     if covered:                                          # A-PURCHASE: committed usage; potential shown, never in the headline
         note = f"if this usage were not committed, {b.offer_ref.split('/')[0]} would save {b.saving.amount:,.2f} on the On-Demand basis"
         return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "likely_covered(A-PURCHASE)", provenance=prov,
-                             gated_note=note, alternatives=opts, caveats=cav)
+                             gated_note=note, alternatives=opts, caveats=cav, assumptions=ap)
+    lifted = lambda c: any(k.result in ("lifted", "bundled") for k in c.checks)       # rests on a customer assertion already made
+    safe = next((c for c in res.ranked if not lifted(c)), None)
+    if lifted(b):                                         # the cheapest option rests on an assertion: split the saving in two
+        base_saving = safe.saving if safe is not None else zero
+        extra = b.saving - base_saving
+        keep = {} if safe is None else dict(recommended=safe.offer_ref.split("/")[0], saving_low=safe.saving,
+                                            saving_high=safe.saving, confidence=safe.confidence, effort=safe.effort)
+        arm = f"{b.offer_ref.split('/')[0]} (effort {b.effort}, {b.confidence}) rests on your assertion"
+        note = (f"{arm}; {extra.amount:,.2f} of its saving is counted separately from the headline" if safe is not None else arm)
+        return rpt.ReportRow(row_id, label, amt, bucket, "optimized" if safe is not None else "gated",
+                             **({"recommended": b.offer_ref.split("/")[0], "confidence": b.confidence, "effort": b.effort} | keep),
+                             provenance=prov + "; " + note, gated_note=gated, alternatives=opts[1:], caveats=cav, assumptions=ap,
+                             confirmed_saving=extra)
     return rpt.ReportRow(row_id, label, amt, bucket, "optimized", recommended=b.offer_ref.split("/")[0],
                          saving_low=b.saving, saving_high=b.saving, confidence=b.confidence, effort=b.effort,
-                         provenance=prov, gated_note=gated, alternatives=opts[1:], caveats=cav)
+                         provenance=prov, gated_note=gated, alternatives=opts[1:], caveats=cav, assumptions=ap,
+                         **_potential_if_confirmed(res, b.saving, scope))
+
+
+def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None):
+    """Run the registered levers over the bill and put each finding on the row that carries it (D-LEVERS, D-COVERAGE: the
+    row set and its amounts never change, so the report still reconciles)."""
+    enabled = {**load_anchors(LEVER_ANCHORS), **(anchors or {})}
+    by_row = {r.row_id: r for r in rows}
+    first = {rid: g[0] for rid, g in group_rows}
+    found = [f for f in levers.detect(group_rows, cur, catalog) if enabled.get(levers.LEVERS[f.lever_id].anchor) is not None
+             and enabled[levers.LEVERS[f.lever_id].anchor].compute]
+    asserted = {}
+    for f in found:
+        l = first[f.anchor_row]
+        region = region_from_usage_type(l.usage_type) or bill_flat.REGION_BY_LOCATION.get(l.region_raw) or l.region_raw
+        asserted[f.anchor_row] = assertion_store.asserted_keys(list(assertions), _context(l, region, f.lever_id), now)
+    for pl in lever_registry.place(found, levers.LEVERS, asserted):
+        f, lv = pl.finding, pl.lever
+        if not enabled[lv.anchor].display:
+            continue
+        base = by_row[f.anchor_row]
+        why = "; ".join(x for x in (f.note, f.evidence, f"verified={'yes' if f.verified else 'no'}") if x)
+        caveats = tuple(c for c in f.caveats if c)
+        if pl.placement is lever_registry.Placement.ALTERNATIVE:
+            by_row[f.anchor_row] = dataclasses.replace(base, alternatives=base.alternatives + (f"{lv.label}: {f.saving.amount:,.2f} (not additive)",))
+            continue
+        common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, provenance=(base.provenance + "; " if base.provenance else "") +
+                      "basis=on_demand list; lever=" + lv.id + "; " + why, caveats=caveats, bucket=base.bucket)
+        if pl.placement is lever_registry.Placement.HEADLINE:
+            by_row[f.anchor_row] = dataclasses.replace(base, status="optimized", reason="", saving_low=f.saving, saving_high=f.saving,
+                                                       confidence="safe", **common)
+        elif pl.placement is lever_registry.Placement.CONFIRMED:
+            by_row[f.anchor_row] = dataclasses.replace(base, status="gated", reason=f"confirmed:{lv.confirm_key}", confirmed_saving=f.saving,
+                                                       confidence="needs-review", **common)
+        else:
+            key = lv.confirm_key or "region_rates_verified"
+            l0 = first[f.anchor_row]
+            scope = ("resource", l0.resource_id) if l0.resource_id else ("group", f.lever_id)       # the context _apply_levers asserted with
+            by_row[f.anchor_row] = dataclasses.replace(base, status="gated", reason=f"needs_confirmation:{key}", potential_saving=f.saving,
+                                                       confirm_key=key, confirm_scope=scope, confidence="needs-review", **common)
+    return [by_row[r.row_id] for r in rows]
+
+
+def _potential_if_confirmed(res, already: Money, scope=("all", "*")) -> dict:
+    """The best twin that fails only for want of a customer assertion, as the EXTRA saving over what is already counted.
+    Display only: it sits in its own subtotal and never in the headline."""
+    best, key = None, ""
+    for x in res.rejected:
+        if x.kind.value == "needs_assertion" and x.potential_saving is not None and \
+                (best is None or x.potential_saving.amount > best.potential_saving.amount):
+            best, key = x, x.reason.split("'")[1] if "'" in x.reason else ""
+    if best is None or best.potential_saving.amount <= already.amount:
+        return {}
+    return {"potential_saving": best.potential_saving - already, "confirm_key": key, "confirm_scope": scope}
+
+
+def _gp2_row(row_id, label, amt, bucket, res, res_s, prov, burst_not_needed, scope=("group", "gp2")) -> rpt.ReportRow:
+    """Known-size gp2 volume: PEAK is the headline; what SUSTAINED matching would add is the second figure (owner decision
+    2026-12-14). A volume whose burst is not needed is the customer's word (assertion burst_not_needed), never ours."""
+    row = _row(row_id, label, amt, bucket, res, prov + "; perf basis=gp2 PEAK (burst included)")
+    peak = res.best.saving if res.best is not None else Money.zero(amt.currency)
+    if res_s.best is None or res_s.best.saving.amount <= peak.amount:
+        return row
+    extra = res_s.best.saving - peak
+    note = (f"if the volume's baseline performance is enough (it does not rely on burst), gp3 would save {res_s.best.saving.amount:,.2f} "
+            f"instead of {peak.amount:,.2f}; the bill cannot show whether it relies on burst")
+    changes = {"provenance": row.provenance + "; " + note}
+    if burst_not_needed:
+        changes["confirmed_saving"] = extra
+    else:
+        changes.update(potential_saving=extra, confirm_key="burst_not_needed", confirm_scope=scope)
+    if row.status == "already_optimal":                   # nothing provable under PEAK: needs data, out of the headline
+        changes.update(status="gated", reason="needs_data: gp3 only wins if burst is not relied on", confidence="needs-review",
+                       recommended="gp3 with explicit IOPS and throughput")
+    return dataclasses.replace(row, **changes)
 
 
 def _row(row_id, label, amt, bucket, res: CandidateResult, prov) -> rpt.ReportRow:
@@ -333,10 +526,13 @@ def _row(row_id, label, amt, bucket, res: CandidateResult, prov) -> rpt.ReportRo
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bill"); ap.add_argument("--db", required=True)
+    ap.add_argument("--managed-db", help="managed-service snapshot (RDS, ElastiCache, OpenSearch)")
+    ap.add_argument("--assertions", help="JSON file of customer assertions (core/assertions/store.py format)")
     a = ap.parse_args(argv)
-    cat = loader.load_catalog(Path(a.db))
+    cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
     try:
-        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS))))
+        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS),
+                                  assertions=assertion_store.load(Path(a.assertions) if a.assertions else None))))
     except InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

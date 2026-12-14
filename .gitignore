@@ -59,3 +59,4 @@ data/snapshots/
 # === Local app state (uploaded bills are customer data) ===
 frontend/node_modules
 data/jobs/
+data/assertions.json

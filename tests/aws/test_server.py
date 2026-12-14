@@ -3,6 +3,7 @@ import json
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 import uuid
 from http.server import ThreadingHTTPServer
@@ -25,6 +26,7 @@ def multipart(filename: str, data: bytes, prospect: str):
 class Api(Slice):
     def setUp(self):
         app.JOBS_DIR = self.tmp / "jobs"
+        app.ASSERTIONS = self.tmp / f"assertions-{uuid.uuid4().hex[:6]}.json"
         self.state = app.State(self.cat, self.anchors)
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(self.state))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -65,6 +67,40 @@ class Api(Slice):
         jid, j = self.upload("x.csv", b"a,b\n1,2\n")
         self.assertEqual(j["status"], "failed")
         self.assertIn("unknown_source", j["error"])
+
+    def post(self, path, payload=None):
+        req = urllib.request.Request(self.base + path, json.dumps(payload or {}).encode(), {"Content-Type": "application/json"})
+        return json.load(urllib.request.urlopen(req))
+
+    def wait_done(self, jid):
+        for _ in range(100):
+            j = json.loads(self.get(f"/api/jobs/{jid}"))
+            if j["status"] in ("done", "failed"):
+                return j
+            time.sleep(0.05)
+        self.fail("job did not finish")
+
+    def test_click_to_assert_moves_a_saving_from_if_you_confirm_to_confirmed(self):
+        jid, _ = self.upload("bill.csv", FLAT.read_bytes())
+        html = self.get(f"/api/jobs/{jid}/download").decode()
+        self.assertIn('class="ask"', html)                                  # a row waits on the customer
+        self.assertIn('data-key="isa_compatible"', html)
+        self.assertIn("Plus if you confirm", html)
+        self.assertNotIn("Customer-confirmed (separate)", html)
+        self.post("/api/assertions", {"key": "isa_compatible", "value": True, "scope_kind": "all", "evidence": "customer sheet"})
+        self.assertEqual(len(json.loads(self.get("/api/assertions"))["assertions"]), 1)
+        self.post(f"/api/jobs/{jid}/retry")
+        time.sleep(0.2)
+        self.wait_done(jid)
+        html = self.get(f"/api/jobs/{jid}/download").decode()
+        self.assertIn("Customer-confirmed (separate)", html)
+
+    def test_a_bad_assertion_is_refused(self):
+        req = urllib.request.Request(self.base + "/api/assertions", json.dumps({"key": "k", "scope_kind": "planet"}).encode(),
+                                     {"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req)
+        self.assertEqual(cm.exception.code, 400)
 
     def test_only_localhost(self):
         self.assertEqual(self.srv.server_address[0], "127.0.0.1")

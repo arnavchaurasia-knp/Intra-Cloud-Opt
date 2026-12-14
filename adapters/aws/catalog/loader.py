@@ -37,6 +37,11 @@ ALLOWANCES = HERE.parent / "facts" / "ebs_allowances.json"
 EBS_CLASSES = HERE.parent / "facts" / "ebs_classes.json"
 OVERRIDES = HERE / "overrides.json"
 
+# D-BUNDLE: an instance with attached NVMe has no like-for-like twin without it. The volume type that can re-add that capacity is
+# gp3 (capacity-only here: its included baseline performance is NOT claimed to match local NVMe; the report says so and the
+# customer must assert the local disk can be replaced). A fact about the provider, so it lives in the adapter.
+LOCAL_DISK_DIM = "local_disk.gib"
+LOCAL_DISK_SUBSTITUTE = "gp3"
 INCLUDED_VOLUME_TYPES = ("gp2", "gp3", "io1", "st1", "sc1")
 _BLOCK_STEM = re.compile(r"^(?:[A-Z0-9]+-)?EBS:(VolumeUsage|VolumeP-IOPS|VolumeP-Throughput|VolumeConsumedUsage|VolumeIOUsage)(?:\.(.*))?$")
 _OS_LICENCE = {"No License required": "none", "Bring your own license": "byol"}
@@ -367,7 +372,8 @@ def load_catalog(db: Path, regions: list[str] | None = None, allowances_path: Pa
                     base = Decimal(a[inc_key]) if a else Decimal(0)
                     caps[role] = base
                     dials.append(Dial(role, Decimal(max_s), Decimal(1), Money(rates[role], CURRENCY)))
-        offers.append(Offer(ref, cls, region, variant, caps, tuple(meters), tuple(dials), capacity_range))
+        provides = (LOCAL_DISK_DIM,) if (cls != "compute.vm" and ref == LOCAL_DISK_SUBSTITUTE) else ()
+        offers.append(Offer(ref, cls, region, variant, caps, tuple(meters), tuple(dials), capacity_range, provides))
     con.close()
     snap_id = f"aws-pricelist-{meta['price_list_version']}-{meta['snapshot_hash'][:12]}"
     return Catalog(snap_id, meta["publication_date"][:10], CURRENCY, tuple(offers))

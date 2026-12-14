@@ -78,7 +78,7 @@ class CurRun(Slice):
         self.assertEqual(rows["C13"].status, "already_optimal")
         self.assertEqual(rows["C01"].saving_low.amount.quantize(Decimal("0.001")), Decimal("14.016"))   # m5 -> m6a, fixture_expected
         self.assertEqual(rows["C02"].reason, "likely_covered(A-PURCHASE)")                               # Savings-Plan covered: out of the headline
-        self.assertEqual(rep.headline_low.amount.quantize(Decimal("0.01")), Decimal("51.91"))          # 14.02 + 14.02 compute + 23.88 gp2
+        self.assertEqual(rep.headline_low.amount.quantize(Decimal("0.01")), Decimal("55.56"))          # 14.02 + 14.02 compute + 23.88 gp2 + 3.65 idle public address (lever)
 
     def test_hourly_lines_collapse_to_one_volume_with_its_true_size(self):
         hdr = next(csv.reader(open(CUR)))
@@ -111,7 +111,10 @@ class CurRun(Slice):
             w.writerow({"identity_line_item_id": "R1", "line_item_line_item_type": "Usage", "line_item_product_code": "AmazonEC2",
                         "line_item_usage_type": "APS4-EBS:VolumeUsage.gp2", "line_item_resource_id": "vol-9",
                         "line_item_usage_amount": "100", "line_item_unblended_cost": "10"})
-        self.assertEqual(self.rep(f).rows[0].reason, "region_unknown")
+        with self.assertRaises(pipeline.InputError):           # the whole bill is unpriced: the run stops (WP4 stop bar)
+            self.rep(f)
+        rep = pipeline.run(f, self.cat, self.anchors, scope={})   # with the bars off the row itself says why
+        self.assertEqual(rep.rows[0].reason, "region_unknown")
 
 
 if __name__ == "__main__":

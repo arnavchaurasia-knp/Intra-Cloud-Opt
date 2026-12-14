@@ -12,6 +12,7 @@ from adapters.aws.catalog import loader
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = Path(__file__).with_name("manifest.json")
+MANAGED_MANIFEST = Path(__file__).with_name("managed_manifest.json")
 BASE = "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2"
 
 # Yesterday's verified us-east-1 Linux On-Demand values (M2 acceptance check). A mismatch means the loader is wrong
@@ -51,6 +52,10 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build"); b.add_argument("--version", required=True); b.add_argument("--regions", nargs="+", required=True)
     b.add_argument("--raw-root", default=str(ROOT / "data" / "raw")); b.add_argument("--out", required=True)
+    m = sub.add_parser("build-managed", help="RDS, ElastiCache and OpenSearch instance hours")
+    m.add_argument("--rds", required=True); m.add_argument("--elasticache", required=True); m.add_argument("--opensearch", required=True)
+    m.add_argument("--regions", nargs="+", required=True); m.add_argument("--raw-root", default=str(ROOT / "data" / "raw"))
+    m.add_argument("--out", required=True)
     a = sub.add_parser("accept"); a.add_argument("--db", required=True); a.add_argument("--region", default="us-east-1")
     s = sub.add_parser("slice"); s.add_argument("--src", required=True); s.add_argument("--dest", required=True)
     args = ap.parse_args(argv)
@@ -60,6 +65,16 @@ def main(argv=None) -> int:
         entry = loader.build_snapshot(raw, Path(args.out), args.version, urls)
         MANIFEST.write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
         print(json.dumps({k: entry[k] for k in ("price_list_version", "publication_date", "regions", "snapshot_hash", "counts")}, indent=2))
+        return 0
+    if args.cmd == "build-managed":
+        from adapters.aws.catalog import managed
+        versions = {"AmazonRDS": args.rds, "AmazonElastiCache": args.elasticache, "AmazonES": args.opensearch}
+        raw = {(o, r): Path(args.raw_root) / o / v / r / "index.csv" for o, v in versions.items() for r in args.regions}
+        urls = {(o, r): f"https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{o}/{versions[o]}/{r}/index.csv" for o, r in raw}
+        entry = managed.build_snapshot(raw, versions, Path(args.out), urls)
+        entry["files"] = [dict(f, url=urls[(f["offer"], f["region"])]) for f in entry["files"]]
+        MANAGED_MANIFEST.write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
+        print(json.dumps({k: entry[k] for k in ("versions", "regions", "snapshot_hash")}, indent=2))
         return 0
     if args.cmd == "accept":
         return 1 if acceptance(Path(args.db), args.region) else 0

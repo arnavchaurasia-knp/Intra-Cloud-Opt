@@ -73,4 +73,7 @@ def caveats(src: dict, tgt: dict) -> list[str]:
         out.append("XEN_TO_NITRO: ENA and NVMe drivers required; device names change to /dev/nvme*")
     if (src.get("cpu.sustained_fraction") or 1) < 1 <= (tgt.get("cpu.sustained_fraction") or 0):
         out.append("BURSTABLE_TO_ALWAYS_ON: removes CPU-credit throttling and credit charges")
+    if (src.get("local_disk.gib") or 0) > (tgt.get("local_disk.gib") or 0):
+        out.append("LOCAL_DISK_TO_EBS: the local NVMe is re-added as network volumes (priced in). Their latency is higher, their IOPS and "
+                   "throughput are not matched, and the data must be copied onto them; local disk is ephemeral, a volume is not")
     return out

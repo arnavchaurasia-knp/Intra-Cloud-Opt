@@ -98,7 +98,8 @@ class FlatBill(Slice):
         self.assertEqual(gp2.status, "optimized")
         self.assertLess(gp2.saving_low.amount, gp2.saving_high.amount)
         self.assertAlmostEqual(float(gp2.saving_high.amount), 49.0, places=2)   # 20% of 245
-        self.assertTrue(D("11") < gp2.saving_low.amount < D("13"))
+        self.assertEqual(gp2.saving_low.amount, 0)             # PEAK-safe floor: a 171-250 GiB volume saves nothing, so nothing counts
+        self.assertEqual(gp2.confidence, "needs-review")
         self.assertIn("A-SIZE", gp2.provenance)
         self.assertEqual(gp3.status, "already_optimal")
 

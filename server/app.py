@@ -21,15 +21,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from adapters.aws import pipeline
-from adapters.aws.catalog import loader
+from adapters.aws.catalog import loader, managed
 from adapters.registry import ROUTES, SIGNATURES
 from core.anchors import load_anchors
+from core.assertions import store as assertion_store
 from core.report import report as rpt
 from core.route.gate import route
 from core.schema.route_record import GateOutcome
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS_DIR = ROOT / "data" / "jobs"
+ASSERTIONS = ROOT / "data" / "assertions.json"      # customer assertions (K3), one file, read afresh by every run
 ENGINE = "intra-cloud-opt-v1"
 USER = {"email": "local@localhost", "name": "Local user", "role": "user", "is_admin": False, "is_facets_employee": False}
 PHASES = ("route", "ingest", "optimize", "report")
@@ -56,6 +58,17 @@ def summary_markdown(rep: rpt.Report, record) -> str:
     out += [f"- {r.label}: save {r.saving_low.amount:,.2f}" + ("" if r.saving_high == r.saving_low else f" to {r.saving_high.amount:,.2f}")
             + f" ({r.recommended or r.reason}; {r.confidence}, effort {r.effort})" for r in wins[:8]] or \
         ["- No line on this bill has a provable like-for-like saving yet."]
+    if rep.headline_share is not None:
+        out.insert(1, f"Headline is {rep.headline_share:.1%} of billed spend"
+                      + ("" if rep.significant is None else (f", at or above the {rep.significance_bar:.0%} bar." if rep.significant
+                                                              else f", below the {rep.significance_bar:.0%} bar.")))
+    if rep.confirmed is not None and rep.confirmed.amount:
+        out += ["", f"Customer-confirmed saving, counted separately: **{rep.confirmed.amount:,.2f} {cur}**."]
+    if rep.potential is not None and rep.potential.amount:
+        out += ["", f"Plus **{rep.potential.amount:,.2f} {cur}** if you confirm items the bill cannot show (not in the headline):"]
+        asks = [r for r in rep.rows if r.potential_saving is not None and r.potential_saving.amount]
+        asks.sort(key=lambda r: -r.potential_saving.amount)
+        out += [f"- {r.label}: {r.potential_saving.amount:,.2f} if `{r.confirm_key}` holds" for r in asks[:8]]
     out += ["", "## Caveats"] + [f"- {n}" for n in rep.notes]
     share = rep.coverage.actionable_share
     out += ["", "## Confidence",
@@ -115,10 +128,10 @@ class State:
             if rec.gate.outcome is not GateOutcome.PROCEED:
                 raise pipeline.InputError(f"{rec.gate.outcome.value}: {rec.gate.reason}")
             job.phase, job.phase_n = "optimize", 3
-            rep = pipeline.run(job.path, self.catalog, self.anchors)
+            rep = pipeline.run(job.path, self.catalog, self.anchors, assertions=assertion_store.load(ASSERTIONS))
             job.phase, job.phase_n = "report", 4
             job.report = rep
-            job.html = rpt.render_html(rep, job.prospect or "Optimization report")
+            job.html = rpt.render_html(rep, job.prospect or "Optimization report", "/api/assertions", f"/api/jobs/{job.id}/retry")
             job.md = rpt.render_text(rep)
             job.summary = summary_markdown(rep, rec)
             job.confidence = f"{rep.coverage.classified_share:.0%} classified" if rep.coverage.classified_share is not None else ""
@@ -174,6 +187,8 @@ def make_handler(state: State):
                 return self._send(200, {"default_engine": ENGINE, "default_export_format": "html", "email_notifications": False})
             if p == "/api/bills/check":
                 return self._send(200, {"exists": False})
+            if p == "/api/assertions":
+                return self._send(200, {"assertions": [a.__dict__ for a in assertion_store.load(ASSERTIONS)]})
             if p == "/api/jobs":
                 return self._send(200, [j.as_job() for j in sorted(state.jobs.values(), key=lambda j: j.created, reverse=True)])
             if len(parts) >= 4 and parts[2] == "jobs":
@@ -238,7 +253,24 @@ def make_handler(state: State):
                 state.jobs[jid] = job
                 threading.Thread(target=state.run_job, args=(job,), daemon=True).start()
                 return self._send(200, {"id": jid})
-            if p.endswith("/cancel") or p.endswith("/retry"):
+            if p == "/api/assertions":                # click-to-assert: one generic record (K3); re-run a job to apply it
+                try:
+                    d = json.loads(body or b"{}")
+                    rec = assertion_store.Assertion(
+                        key=d["key"], value=d.get("value"), scope_kind=d.get("scope_kind", "all"), scope_id=d.get("scope_id", "*"),
+                        evidence=d.get("evidence", ""), asserted_by=d.get("asserted_by", USER["email"]),
+                        asserted_at=d.get("asserted_at") or _now(), expires_at=d.get("expires_at", ""))
+                except (KeyError, ValueError, TypeError) as e:
+                    return self._send(400, {"error": f"bad assertion: {e}"})
+                with state.lock:
+                    assertion_store.add(ASSERTIONS, rec)
+                return self._send(200, {"assertions": [a.__dict__ for a in assertion_store.load(ASSERTIONS)]})
+            if p.endswith("/retry"):                  # re-run with the assertions as they stand now
+                j = state.jobs.get(p.split("/")[3]) if len(p.split("/")) > 4 else None
+                if j is not None:
+                    threading.Thread(target=state.run_job, args=(j,), daemon=True).start()
+                return self._send(200, {"ok": True})
+            if p.endswith("/cancel"):
                 return self._send(200, {"ok": True})
             return self._send(404, {"error": "not supported by this engine"})
 
@@ -250,9 +282,10 @@ def make_handler(state: State):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
+    ap.add_argument("--managed-db", help="managed-service snapshot (RDS, ElastiCache, OpenSearch); without it those lines pass through")
     ap.add_argument("--port", type=int, default=8080)
     a = ap.parse_args(argv)
-    state = State(loader.load_catalog(Path(a.db)), load_anchors(pipeline.ANCHORS))
+    state = State(managed.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None), load_anchors(pipeline.ANCHORS))
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(state))
     print(f"api on http://127.0.0.1:{a.port}/ (catalog {state.catalog.snapshot_id})", flush=True)
     srv.serve_forever()

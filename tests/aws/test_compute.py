@@ -125,6 +125,32 @@ class Sweep(Base):
         self.assertNotIn("m5.xlarge", {c.offer_ref.split("/")[0] for c in r.ranked})
         self.assertTrue(any(x.offer_ref.startswith("m5.xlarge") and x.gate == "local_disk.gib" for x in r.rejected))
 
+    def gp3_rate(self):
+        return self.cat.get("gp3", REGION).meters[0].rate.amount
+
+    def test_local_disk_bundle_is_priced_in_but_waits_for_the_customer_to_say_the_disk_is_replaceable(self):
+        r = self.run_sweep("m5d.xlarge")
+        pot = [x for x in r.rejected if x.offer_ref.startswith("m5.xlarge") and x.kind is RejectKind.NEEDS_ASSERTION]
+        self.assertTrue(pot and pot[0].gate == "local_disk.gib")
+        self.assertIn("local_disk_replaceable", pot[0].reason)
+        # the potential is the honest whole bundle: twin hours plus 150 GiB of volume, never the bare twin price
+        bare = self.rate("m5.xlarge") * 720
+        self.assertEqual(pot[0].potential.amount.quantize(D("0.01")), (bare + self.gp3_rate() * 150).quantize(D("0.01")))
+
+    def test_asserted_local_disk_bundle_adds_the_volume_back_with_high_effort_and_needs_review(self):
+        r = self.run_sweep("m5d.xlarge", assertions={"local_disk_replaceable"})
+        c = next(x for x in r.ranked if x.offer_ref.startswith("m5.xlarge"))
+        self.assertEqual([(a.dim, a.units) for a in c.addbacks], [("local_disk.gib", D(150))])
+        self.assertEqual(c.addbacks[0].cost.amount, self.gp3_rate() * 150)
+        self.assertEqual((c.confidence, c.effort), ("needs-review", "high"))
+        self.assertTrue(any(k.result == "bundled" for k in c.checks))
+        self.assertEqual(c.total.amount, self.rate("m5.xlarge") * 720 + self.gp3_rate() * 150)
+
+    def test_a_twin_that_keeps_its_local_disk_needs_no_bundle(self):
+        r = self.run_sweep("m5d.xlarge", assertions={"local_disk_replaceable"})
+        kept = [x for x in r.ranked if dict(self.cat.get(x.offer_ref, REGION).caps).get("local_disk.gib", 0) >= 150]
+        self.assertTrue(all(not x.addbacks for x in kept))
+
     def test_xen_source_with_an_unpublished_baseline_is_a_gated_potential_not_a_recommendation(self):
         r = self.run_sweep("m4.xlarge")                                   # AWS publishes only "High" for its network
         self.assertEqual(r.status, Status.ALREADY_OPTIMAL)
@@ -166,6 +192,22 @@ class Sweep(Base):
 
 
 class Bills(Base):
+    def test_local_disk_instance_is_a_potential_then_a_confirmed_bundle_with_the_latency_caveat(self):
+        from core.assertions.store import Assertion
+        f = self.tmp / "nvme.csv"
+        f.write_text(HDR + ",".join(f'"{c}"' for c in self.box("m5d.xlarge", 720)) + "\n")
+        r = pipeline.run(f, self.cat, self.anchors, scope={})
+        row = {x.row_id: x for x in r.rows}["F01"]
+        self.assertIn(row.confirm_key, ("isa_compatible", "local_disk_replaceable"))   # the larger of the two waiting twins
+        self.assertGreater(row.potential_saving.amount, 0)
+        self.assertEqual(r.headline_low.amount, 0)
+        r2 = pipeline.run(f, self.cat, self.anchors, assertions=[Assertion("local_disk_replaceable", True, "all")], scope={})
+        row2 = {x.row_id: x for x in r2.rows}["F01"]
+        self.assertGreater(r2.confirmed.amount, 0)
+        self.assertEqual(r2.headline_low.amount, 0)                   # never in the headline: it rests on the customer's word
+        self.assertTrue(any("LOCAL_DISK_TO_EBS" in c for c in row2.caveats))
+        self.assertIn("high", row2.provenance)
+
     def test_flat_bill_line_is_recommended_with_options_caveats_and_gated_arm(self):
         rep = self.bill([self.box("m5.xlarge", 720)])
         row = rep.rows[0]

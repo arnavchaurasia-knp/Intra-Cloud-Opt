@@ -1,0 +1,168 @@
+{
+  "counts": {
+    "AmazonES/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 2373,
+      "offers": 231
+    },
+    "AmazonES/ap-south-1": {
+      "defects": 0,
+      "excluded": 2303,
+      "offers": 221
+    },
+    "AmazonES/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 2439,
+      "offers": 237
+    },
+    "AmazonES/us-east-1": {
+      "defects": 0,
+      "excluded": 2439,
+      "offers": 237
+    },
+    "AmazonElastiCache/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 2279,
+      "offers": 235
+    },
+    "AmazonElastiCache/ap-south-1": {
+      "defects": 0,
+      "excluded": 2279,
+      "offers": 235
+    },
+    "AmazonElastiCache/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 2279,
+      "offers": 235
+    },
+    "AmazonElastiCache/us-east-1": {
+      "defects": 0,
+      "excluded": 2510,
+      "offers": 256
+    },
+    "AmazonRDS/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 29056,
+      "offers": 2347
+    },
+    "AmazonRDS/ap-south-1": {
+      "defects": 0,
+      "excluded": 20611,
+      "offers": 1675
+    },
+    "AmazonRDS/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 22684,
+      "offers": 1775
+    },
+    "AmazonRDS/us-east-1": {
+      "defects": 0,
+      "excluded": 30202,
+      "offers": 2647
+    }
+  },
+  "files": [
+    {
+      "bytes": 1222444,
+      "offer": "AmazonES",
+      "region": "ap-northeast-1",
+      "sha256": "9e483c18f5605f85ad16fdaedeff4a0a0ecadbc74b4678989b2496666da7a06d",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonES/20261210175508/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 1163205,
+      "offer": "AmazonES",
+      "region": "ap-south-1",
+      "sha256": "83c47efc9291079fe0832aa6c920d59314dc3cf2899932cbe6e5350396eb70ed",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonES/20261210175508/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 1253590,
+      "offer": "AmazonES",
+      "region": "ap-southeast-1",
+      "sha256": "7db7455e2c28aafa332ddd34354d96c0dd43255f2ab6a7dd39e22578e1375406",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonES/20261210175508/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 1231765,
+      "offer": "AmazonES",
+      "region": "us-east-1",
+      "sha256": "85db0ff28985e116984561d919d64a3f87b164fc749d48afaad4b186e1fcbda9",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonES/20261210175508/us-east-1/index.csv"
+    },
+    {
+      "bytes": 1184303,
+      "offer": "AmazonElastiCache",
+      "region": "ap-northeast-1",
+      "sha256": "5ca880981b1c79c2f97c42cd37ae739d6bfdd97ef516afdfcc881fc4a1062143",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonElastiCache/20261210175511/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 1176920,
+      "offer": "AmazonElastiCache",
+      "region": "ap-south-1",
+      "sha256": "5baab15e8b021833954556cb0524bf0b1e295c47774b781a4064910e86cec4da",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonElastiCache/20261210175511/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 1195076,
+      "offer": "AmazonElastiCache",
+      "region": "ap-southeast-1",
+      "sha256": "bafb28ab14c3bd792faa05ec742a6f73ded77e3547334ae1211484567dd1bbda",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonElastiCache/20261210175511/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 1280200,
+      "offer": "AmazonElastiCache",
+      "region": "us-east-1",
+      "sha256": "52d769fb778a133e0457ee97534d6dceddf8445cd8d143b9dd50a8db51ad9895",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonElastiCache/20261210175511/us-east-1/index.csv"
+    },
+    {
+      "bytes": 19360361,
+      "offer": "AmazonRDS",
+      "region": "ap-northeast-1",
+      "sha256": "2502dbd4ba94ef95ef2b9039abd3eafe522bab428fa87344c7fc8f91aa3e97fa",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261211215908/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 13736557,
+      "offer": "AmazonRDS",
+      "region": "ap-south-1",
+      "sha256": "aecbb6cbc5aa7904aa7ee5d18f8e1627ad6f9c6756f529886c527e26f4752953",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261211215908/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 15280316,
+      "offer": "AmazonRDS",
+      "region": "ap-southeast-1",
+      "sha256": "9f29dd320517bf05ad810bb775f96bd9dd60f0ee89089166e848d41ee8c8ee25",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261211215908/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 19930612,
+      "offer": "AmazonRDS",
+      "region": "us-east-1",
+      "sha256": "ed58b3d7bd532b8eb28c6a34df2725acfe57f99f611990169b1fe8da88a9275d",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261211215908/us-east-1/index.csv"
+    }
+  ],
+  "loader_version": "1",
+  "publication_dates": {
+    "AmazonES": "2026-12-10T17:55:08Z",
+    "AmazonElastiCache": "2026-12-10T17:55:11Z",
+    "AmazonRDS": "2026-12-11T21:59:08Z"
+  },
+  "regions": [
+    "ap-northeast-1",
+    "ap-south-1",
+    "ap-southeast-1",
+    "us-east-1"
+  ],
+  "snapshot_hash": "fa1fe4e7fd8016d08767810167636ac5cad43539b05f66cb4689c5eac6decbeb",
+  "versions": {
+    "AmazonES": "20261210175508",
+    "AmazonElastiCache": "20261210175511",
+    "AmazonRDS": "20261211215908"
+  }
+}

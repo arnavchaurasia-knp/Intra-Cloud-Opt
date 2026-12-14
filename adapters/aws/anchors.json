@@ -1,0 +1,9 @@
+{
+  "_comment": "AWS lever anchors (D-ANCHORS). compute = run the check; display = show it in the report; independent. Provider-specific, so they live here and not in config/anchors/core_classes.json.",
+  "anchors": [
+    {"id": "lever.idle_public_address", "label": "Idle public IPv4 addresses", "compute": true, "display": true},
+    {"id": "lever.extended_support", "label": "Extended Support surcharges (deprecated engine or cluster versions)", "compute": true, "display": true},
+    {"id": "lever.cache_engine_switch", "label": "Cache engine switch to the cheaper open-source engine", "compute": true, "display": true},
+    {"id": "lever.aurora_io_mode", "label": "Aurora storage configuration (Standard vs I/O-Optimized)", "compute": true, "display": true}
+  ]
+}
