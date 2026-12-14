@@ -10,6 +10,15 @@ Sources (D-PRICING-TRUTH), all checked 2026-12-10 / 2026-12-14 against the provi
                         List file here, so its spelling is matched by the words "Extended Support" in the line text (seen on real bills).
                         The detector matches those words in the usage type or description.
   cache engine switch   https://aws.amazon.com/elasticache/pricing/  Valkey node-based price is 20% below Redis OSS (verified 2026-12-10).
+  DynamoDB table class  https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithTables.tableclasses.html (fetched 2026-12-14):
+                        Standard-IA has the same performance, durability and availability, needs no code change, and is cheaper when storage
+                        exceeds 50% of a Standard table's throughput cost; at most two class updates per table in 30 days; AWS points to the CUR
+                        as the way to decide. The rates (storage, on-demand and provisioned requests, replicated writes) are read per region from
+                        the public DynamoDB Price List (Mumbai 2026-12-10: storage 0.285 -> 0.114, write units 0.71 -> 0.89 per million). Both
+                        directions are computed from the bill, so a table that is on Standard-IA with heavy traffic is told to move back.
+  Lambda on Arm         https://aws.amazon.com/lambda/pricing/ ; the duration rate (on-demand and provisioned concurrency) is read per region from the
+                        public Lambda Price List (Arm is 20% below x86 in every region loaded, requests are priced alike). Whether the code and its
+                        layers run on arm64 is not on a bill, so the saving waits for the customer's assertion (K3: Lambda stays gated).
   Aurora I/O mode       https://aws.amazon.com/rds/aurora/pricing/  The page says I/O-Optimized helps when I/O exceeds 25% of total Aurora
                         spend. The factors are read per region from the public RDS Price List (instance InstanceUsage vs InstanceUsageIOOptimized,
                         Aurora:StorageUsage vs Aurora:IO-OptimizedStorageUsage, ServerlessV2Usage vs ServerlessV2IOOptimizedUsage); e.g.
@@ -45,6 +54,12 @@ def _valkey_cut(catalog, itype: str, region: str) -> tuple[Decimal, str]:
     return VALKEY_DISCOUNT, "the pricing page's node-based figure"
 
 
+_DDB_LINE = re.compile(r"^(IA-)?(TimedStorage-ByteHrs|ReadRequestUnits|WriteRequestUnits|ReplWriteRequestUnits|ReadCapacityUnit-Hrs|"
+                       r"WriteCapacityUnit-Hrs|ReplWriteCapacityUnit-Hrs)$")
+_DDB_KIND = {"TimedStorage-ByteHrs": "storage", "ReadRequestUnits": "read", "WriteRequestUnits": "write", "ReplWriteRequestUnits": "replwrite",
+             "ReadCapacityUnit-Hrs": "rcu", "WriteCapacityUnit-Hrs": "wcu", "ReplWriteCapacityUnit-Hrs": "replwcu"}
+_LAMBDA_OD = re.compile(r"(?<![A-Za-z-])Lambda-GB-Second(?!-)|AWS Lambda - Total Compute - (?!.*(ARM|Edge|Provisioned))", re.I)
+_LAMBDA_PROV = re.compile(r"(?<![A-Za-z-])Lambda-Provisioned-GB-Second(?!-ARM)|Total Compute \(Provisioned\)(?!.*ARM)", re.I)
 _IDLE = re.compile(r"PublicIPv4:IdleAddress|idle\s+(public\s+)?IPv4|IPv4[^,;]*\bidle\b", re.I)
 _EXT = re.compile(r"Extended\s?Support", re.I)
 _REDIS = re.compile(r"\bredis\b", re.I)
@@ -63,6 +78,10 @@ LEVERS = {l.id: l for l in (
           "lever.extended_support", derive_effort(EffortAttrs(rollback="none_for_live")), confirm_key="engine_upgrade_ok"),
     Lever("cache_engine_switch", "Switch the Redis OSS engine to Valkey", LeverKind.CUSTOMER_CONFIRMATION,
           "lever.cache_engine_switch", derive_effort(EffortAttrs(interruption="failover_seconds")), confirm_key="engine_compat_ok"),
+    Lever("dynamodb_table_class", "Change the DynamoDB table class", LeverKind.BILL_EVIDENCE, "lever.dynamodb_table_class",
+          derive_effort(EffortAttrs())),
+    Lever("lambda_arm", "Run this Lambda function on Arm", LeverKind.CUSTOMER_CONFIRMATION, "lever.lambda_arm",
+          derive_effort(EffortAttrs(customer_rebuild="compat_declared", rollback="redeploy")), confirm_key="isa_compatible"),
     Lever("aurora_io_mode", "Move Aurora storage to I/O-Optimized", LeverKind.BILL_EVIDENCE, "lever.aurora_io_mode",
           derive_effort(EffortAttrs()), composes_with=("extended_support",)),
 )}
@@ -86,6 +105,8 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
     """groups: (row_id, lines of one resource and charge). Returns findings; placement is decided by the caller."""
     out: list[Finding] = []
     aurora: dict[tuple, dict] = {}
+    ddb: dict[str, list] = {}
+    skip_tables: set[str] = set()
     for row_id, g in groups:
         l = g[0]
         probe = _probe(l)
@@ -115,6 +136,28 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
                                evidence="line names Redis OSS on a cache node",
                                caveats=("Client and feature compatibility: Valkey is drop-in only for Redis OSS versions it supports",)))
             continue
+        if svc == "lambda" and l.line_type not in ("SavingsPlanCoveredUsage", "DiscountedUsage"):
+            on_arm_or_edge = re.search(r"Lambda-(Provisioned-)?GB-Second-ARM|for ARM|Lambda-Edge|Lambda Edge", probe, re.I)
+            fam = None if on_arm_or_edge else "lambda_provisioned" if _LAMBDA_PROV.search(probe) else \
+                "lambda_duration" if _LAMBDA_OD.search(probe) else None
+            if fam is not None:
+                cut, ok = _lambda_cut(catalog, fam, _region(l))
+                out.append(Finding("lambda_arm", row_id, f"line:{row_id}", Money(_base(g) * cut, currency),
+                                   f"Arm duration is {cut:.0%} cheaper than x86 per GB-second here "
+                                   f"({'this region' + chr(39) + 's Price List rate' if ok else 'the Price List figure of the regions loaded; this region is not loaded'}); "
+                                   "requests and storage are priced alike",
+                                   evidence=f"line is x86 {'provisioned-concurrency' if fam.endswith('provisioned') else 'on-demand'} duration",
+                                   caveats=("Native extensions, layers and container images must be arm64; the bill cannot show this",),
+                                   verified=ok))
+            continue
+        if svc == "dynamodb" and l.resource_id:
+            if re.search(r"Reserved|HeavyUsage", probe, re.I):
+                skip_tables.add(l.resource_id)
+            else:
+                m = _DDB_LINE.match(strip_region_prefix(l.usage_type))
+                if m:
+                    ddb.setdefault(l.resource_id, []).append((row_id, _DDB_KIND[m.group(2)], "ia" if m.group(1) else "standard", _base(g), _region(l)))
+            continue
         if svc == "rds" and _AURORA.search(probe):
             k = (_region(l), l.usage_account)
             a = aurora.setdefault(k, {"io": [], "storage": [], "instance": [], "acu": [], "optimized": False})
@@ -130,6 +173,10 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
             elif _AURORA_INSTANCE.search(probe):
                 d = managed.decode("rds", l.usage_type, l.description)
                 a["instance"].append((row_id, cost, d.offer_ref if isinstance(d, managed.Decoded) else None))
+    for rid, items in ddb.items():
+        f = _ddb_finding(rid, items, catalog, currency) if rid not in skip_tables else None
+        if f is not None:
+            out.append(f)
     for (region, account), a in aurora.items():
         if a["optimized"] or not a["io"] or not (a["storage"] or a["instance"] or a["acu"]):
             continue
@@ -191,3 +238,44 @@ def _aurora_factor(catalog, region: str, kind: str, key) -> tuple[Decimal, bool]
     if fallback is not None:
         return fallback, region in AURORA_VERIFIED_REGIONS
     return D(1), False
+
+
+def _lambda_cut(catalog, family: str, region: str) -> tuple[Decimal, bool]:
+    """Arm's discount on duration for this region: 1 - arm / x86 from the catalog (verified), else the loaded regions' figure (not verified)."""
+    if catalog is not None:
+        x86, arm = catalog.get(f"{family}/x86", region), catalog.get(f"{family}/arm", region)
+        if x86 is not None and arm is not None:
+            return D(1) - arm.meters[0].rate.amount / x86.meters[0].rate.amount, True
+    return D("0.2"), False
+
+
+def _ddb_finding(rid: str, items: list, catalog, currency: str) -> Finding | None:
+    """One table's class-dependent charges (storage, requests or provisioned capacity, replicated writes) priced on both classes from the
+    catalog's rate ratios; the cheaper class wins, in either direction. Needs the catalog: no rates, no finding."""
+    if catalog is None:
+        return None
+    region = items[0][4]
+    on_std = on_ia = current = D(0)
+    for _row, kind, cls, cost, _rg in items:
+        std, ia = catalog.get(f"ddb_{kind}/standard", region), catalog.get(f"ddb_{kind}/ia", region)
+        if std is None or ia is None:
+            return None                                          # a rate missing for this region: nothing is claimed
+        ratio = ia.meters[0].rate.amount / std.meters[0].rate.amount          # cost on IA = cost on Standard x ratio
+        current += cost
+        on_std += cost if cls == "standard" else cost / ratio
+        on_ia += cost if cls == "ia" else cost * ratio
+    now_cls = "Standard" if sum((c for _r, _k, cl, c, _g in items if cl == "standard"), D(0)) >= \
+        sum((c for _r, _k, cl, c, _g in items if cl == "ia"), D(0)) else "Standard-IA"
+    target, new = ("Standard-IA", on_ia) if now_cls == "Standard" else ("Standard", on_std)
+    saving = current - new
+    if saving <= 0:
+        return None
+    anchor = max(items, key=lambda t: t[3])[0]
+    storage = sum((c for _r, k, _cl, c, _g in items if k == "storage"), D(0))
+    return Finding("dynamodb_table_class", anchor, f"ddb:{rid}", Money(saving, currency),
+                   f"this table's class-dependent charges are {current:,.2f} (storage {storage:,.2f}, requests or capacity {current - storage:,.2f}) on "
+                   f"{now_cls}; the same usage on {target} would cost {new:,.2f}",
+                   evidence=f"table {rid.rsplit('/', 1)[-1]}",
+                   caveats=("Based on this billing period: if the access pattern changes the cheaper class can change",
+                            "AWS allows at most two table class updates per table in 30 days; same performance, durability and availability, no code change",
+                            "The free tier and reserved capacity are not modelled"))

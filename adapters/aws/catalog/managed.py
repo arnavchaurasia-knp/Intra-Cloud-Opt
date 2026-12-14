@@ -34,12 +34,20 @@ from core.money import Money
 from core.schema.offer import Catalog, Meter, Offer
 
 LOADER_VERSION = "1"
-OFFERS = {"AmazonRDS": "managed.db", "AmazonElastiCache": "managed.cache", "AmazonES": "managed.search"}
+OFFERS = {"AmazonRDS": "managed.db", "AmazonElastiCache": "managed.cache", "AmazonES": "managed.search",
+          "AmazonDynamoDB": "managed.rate", "AWSLambda": "managed.rate"}
+RATE_OFFERS = ("AmazonDynamoDB", "AWSLambda")          # usage-priced services: only the rates the levers need, never twinned
 LICENCES = {"No license required": "none", "License included": "included"}
 _RDS_UT = re.compile(r"^(?:[A-Z0-9]+-)?(InstanceUsage|Multi-AZUsage|Multi-AZClusterUsage|InstanceUsageIOOptimized):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
 _AURORA_RATE_UT = re.compile(r"^(?:[A-Z0-9]+-)?Aurora:(StorageUsage|IO-OptimizedStorageUsage|ServerlessV2Usage|ServerlessV2IOOptimizedUsage)$")
 _CACHE_UT = re.compile(r"^(?:[A-Z0-9]+-)?NodeUsage:(cache\.[a-z0-9-]+\.[a-z0-9]+)$")
 _SEARCH_UT = re.compile(r"^(?:[A-Z0-9]+-)?ESInstance:([a-z0-9-]+\.[a-z0-9]+)$")
+
+_DDB_UT = re.compile(r"^(?:[A-Z]{2,4}\d-)?(IA-)?(TimedStorage-ByteHrs|ReadRequestUnits|WriteRequestUnits|ReplWriteRequestUnits|ReadCapacityUnit-Hrs|"
+                     r"WriteCapacityUnit-Hrs|ReplWriteCapacityUnit-Hrs)$")
+_DDB_KIND = {"TimedStorage-ByteHrs": "storage", "ReadRequestUnits": "read", "WriteRequestUnits": "write", "ReplWriteRequestUnits": "replwrite",
+             "ReadCapacityUnit-Hrs": "rcu", "WriteCapacityUnit-Hrs": "wcu", "ReplWriteCapacityUnit-Hrs": "replwcu"}
+_LAMBDA_UT = re.compile(r"^(?:[A-Z]{2,4}\d-)?Lambda-(Provisioned-)?GB-Second(-ARM)?$")
 
 _SCHEMA = """
 create table meta(key varchar, value varchar);
@@ -76,6 +84,34 @@ def _aurora_rate_rows(path: Path, region: str):
     return out
 
 
+def _usage_rate_rows(path: Path, offer: str, region: str):
+    """DynamoDB table-class rates (Standard and Standard-IA: storage, on-demand and provisioned requests, replicated writes) and Lambda
+    duration rates (x86 and Arm, on-demand and provisioned concurrency). Where a usage type has several priced rows (free-tier row at 0,
+    volume tiers) the first PRICED tier is used (lowest starting range); the ratio between classes is what the levers read."""
+    con = duckdb.connect()
+    con.execute(f"create view p as select * from read_csv('{path.as_posix()}', skip=5, header=true, all_varchar=true, ignore_errors=true)")
+    best: dict[str, tuple] = {}
+    for ut, price, start, rc, term, unit, sku in con.execute(
+            'select usageType, PricePerUnit, StartingRange, "Region Code", TermType, Unit, SKU from p').fetchall():
+        if term != "OnDemand" or rc != region:
+            continue
+        rate = _dec(price)
+        if rate is None or rate <= 0:
+            continue
+        if offer == "AmazonDynamoDB":
+            m = _DDB_UT.match(ut or "")
+            ref = f"ddb_{_DDB_KIND[m.group(2)]}/{'ia' if m.group(1) else 'standard'}" if m else None
+        else:
+            m = _LAMBDA_UT.match(ut or "")
+            ref = f"lambda_{'provisioned' if m.group(1) else 'duration'}/{'arm' if m.group(2) else 'x86'}" if m else None
+        if ref is None:
+            continue
+        order = Decimal(start) if start and re.fullmatch(r"\d+(\.\d+)?", start) else Decimal(0)
+        if ref not in best or order < best[ref][0]:
+            best[ref] = (order, rate, unit, sku, ut)
+    return [(ref, rate, unit, sku, ut) for ref, (_o, rate, unit, sku, ut) in best.items()]
+
+
 def _rows(path: Path, offer: str):
     con = duckdb.connect()
     con.execute(f"create view p as select * from read_csv('{path.as_posix()}', skip=5, header=true, all_varchar=true, ignore_errors=true)")
@@ -93,6 +129,10 @@ def _mem(s):
 def _read(offer: str, region: str, path: Path):
     cls = OFFERS[offer]
     out, excl, defects = [], Counter(), []
+    if offer in RATE_OFFERS:
+        for ref, rate, unit, sku, ut in _usage_rate_rows(path, offer, region):
+            out.append((region, ref, cls, ref, "", "", "", "", "0", "0", str(rate), unit, sku, ut, ""))
+        return out, excl, defects
     seen: dict[str, str] = {}
     for r in _rows(path, offer):
         ut = r["usageType"] or ""
@@ -218,8 +258,7 @@ def load_catalog(db: Path, regions: list[str] | None = None) -> Catalog:
         if region not in want:
             continue
         if cls == "managed.rate":                     # Aurora storage / capacity-unit rates: looked up by the lever, never twinned
-            kind = "time_hours" if ref.startswith("aurora_acu") else "capacity_gib_month"
-            offers.append(Offer(ref, cls, region, {}, {}, (Meter(kind, Money(Decimal(rate), CURRENCY)),)))
+            offers.append(Offer(ref, cls, region, {}, {}, (Meter("rate_per_unit", Money(Decimal(rate), CURRENCY)),)))
             continue
         base = re.sub(r"^(db|cache)\.", "", itype)
         base = re.sub(r"\.search$", "", base)

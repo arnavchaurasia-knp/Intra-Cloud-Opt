@@ -1,5 +1,45 @@
 {
   "counts": {
+    "AWSLambda/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 4
+    },
+    "AWSLambda/ap-south-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 4
+    },
+    "AWSLambda/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 4
+    },
+    "AWSLambda/us-east-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 4
+    },
+    "AmazonDynamoDB/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 14
+    },
+    "AmazonDynamoDB/ap-south-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 14
+    },
+    "AmazonDynamoDB/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 14
+    },
+    "AmazonDynamoDB/us-east-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 14
+    },
     "AmazonES/ap-northeast-1": {
       "defects": 0,
       "excluded": 2373,
@@ -62,6 +102,62 @@
     }
   },
   "files": [
+    {
+      "bytes": 246109,
+      "offer": "AWSLambda",
+      "region": "ap-northeast-1",
+      "sha256": "7cedf6d6b75c8da78f662af7c76c37238e49f743b410998975eaeeb85d6a3524",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/20261210235912/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 204959,
+      "offer": "AWSLambda",
+      "region": "ap-south-1",
+      "sha256": "79fac4387960fd04844bb716f8882c2698832239f1509d857fab0a695922512f",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/20261210235912/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 222532,
+      "offer": "AWSLambda",
+      "region": "ap-southeast-1",
+      "sha256": "e5c032c164545bdae24db1d9fef6677b47b3da4a7e2fe2eb1b0fe8d89d64519c",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/20261210235912/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 251570,
+      "offer": "AWSLambda",
+      "region": "us-east-1",
+      "sha256": "cda8d0af6442f34bcfc021032356d2feb8ffd5aaac1e015370f5317de623af28",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/20261210235912/us-east-1/index.csv"
+    },
+    {
+      "bytes": 20899,
+      "offer": "AmazonDynamoDB",
+      "region": "ap-northeast-1",
+      "sha256": "20de83694601b4a42a7970fe12f36eae8bc8916b52f69c9298458060b82e3cff",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/20261210175451/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 20305,
+      "offer": "AmazonDynamoDB",
+      "region": "ap-south-1",
+      "sha256": "10a45b450d5d9044d733b60ad7a86b773933d6a3aab1e781c41eeff0548e5cca",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/20261210175451/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 20689,
+      "offer": "AmazonDynamoDB",
+      "region": "ap-southeast-1",
+      "sha256": "cd1052a91307e165c1fae36e597d5c3be730544e4a6cd15a19ca94ce1aaf4acb",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/20261210175451/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 20527,
+      "offer": "AmazonDynamoDB",
+      "region": "us-east-1",
+      "sha256": "1eddc3c26083e8e54ffd3f15042e8a104b39949646c4958ac11b55511cbb8580",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonDynamoDB/20261210175451/us-east-1/index.csv"
+    },
     {
       "bytes": 1222444,
       "offer": "AmazonES",
@@ -149,6 +245,8 @@
   ],
   "loader_version": "1",
   "publication_dates": {
+    "AWSLambda": "2026-12-10T23:59:12Z",
+    "AmazonDynamoDB": "2026-12-10T17:54:51Z",
     "AmazonES": "2026-12-10T17:55:08Z",
     "AmazonElastiCache": "2026-12-10T17:55:11Z",
     "AmazonRDS": "2026-12-11T21:59:08Z"
@@ -159,8 +257,10 @@
     "ap-southeast-1",
     "us-east-1"
   ],
-  "snapshot_hash": "e5a7afd07f038e45983f8b6453f58b64d3f2af52926f0312da99d62f14952e1a",
+  "snapshot_hash": "a15dcf41630ebceb7d9369aac587275bf7ac3a38b2c8f82fb8fdd248d04feda4",
   "versions": {
+    "AWSLambda": "20261210235912",
+    "AmazonDynamoDB": "20261210175451",
     "AmazonES": "20261210175508",
     "AmazonElastiCache": "20261210175511",
     "AmazonRDS": "20261211215908"
