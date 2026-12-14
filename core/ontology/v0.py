@@ -104,7 +104,8 @@ DIMENSIONS: dict[str, Dimension] = {d.id: d for d in (
 
 
 def vm_profile(equivalence: str) -> ClassProfile:
-    """`strict` = exact logical CPU and memory (same-provider); `fit` = at least, minimise excess (cross-provider)."""
+    """`strict` = exact logical CPU, memory at least equal (same-provider; D-FLOOR: a smaller target is never allowed, but a family with
+    odd memory sizes, r4 or c4, must still find a twin); `fit` = both at least, minimise excess (cross-provider)."""
     size_op = Op.EQ if equivalence == "strict" else Op.GE
     return ClassProfile(
         service_class="compute.vm",
@@ -113,7 +114,7 @@ def vm_profile(equivalence: str) -> ClassProfile:
             Gate("cpu.isa", Op.EQ, OnUnknown.REJECT, liftable_by="isa_compatible"),   # symmetric, checked first
             Gate("class.intent", Op.EQ, OnUnknown.REJECT),
             Gate("cpu.logical", size_op, OnUnknown.REJECT),
-            Gate("mem.gib", size_op, OnUnknown.REJECT),
+            Gate("mem.gib", Op.GE, OnUnknown.REJECT),
             Gate("cpu.physical_cores", Op.GE, OnUnknown.REJECT),    # thread -> core is fine; core -> thread is not
             # a target with less local disk is valid only with the disk re-added from a provider offer, and only once the
             # customer says the local disk can be replaced (durability, latency and throughput differ): D-BUNDLE

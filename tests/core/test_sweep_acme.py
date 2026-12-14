@@ -116,3 +116,13 @@ class BlockSweep(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StrictProfileShape(unittest.TestCase):
+    def test_strict_is_exact_cpu_and_at_least_memory(self):
+        from core.ontology.v0 import Op, vm_profile
+        ops = {g.dim: g.op for g in vm_profile("strict").gates}
+        self.assertEqual(ops["cpu.logical"], Op.EQ)      # vCPU stays exact
+        self.assertEqual(ops["mem.gib"], Op.GE)          # D-FLOOR: never less memory, odd sizes (r4, c4) may round up
+        fit = {g.dim: g.op for g in vm_profile("fit").gates}
+        self.assertEqual((fit["cpu.logical"], fit["mem.gib"]), (Op.GE, Op.GE))
