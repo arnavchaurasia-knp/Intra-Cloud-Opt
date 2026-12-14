@@ -204,7 +204,20 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
                 box_groups[k] = box_groups.get(k, 0) + 1
     group_rows: list = []
     has_managed = any(c.startswith("managed.") for c in {o.service_class for o in catalog.offers})
-    for g in _group(lines):
+    groups = _group(lines)
+    # an io1 volume bills in two lines (capacity, provisioned IOPS) that share a resource id: the volume is judged as one bundle on the
+    # capacity row, and the IOPS row says where it went. The row set and amounts never change (D-COVERAGE).
+    io1_iops: dict[str, list] = {}
+    io1_row: dict[str, str] = {}
+    for g0 in groups:
+        x0 = g0[0]
+        if not x0.resource_id:
+            continue
+        if ebs.decode_perf_usage(x0.usage_type) == ("io1", "iops"):
+            io1_iops.setdefault(x0.resource_id, []).append(g0)
+        elif ebs.decode_volume_usage(x0.usage_type)[0] == "io1":
+            io1_row[x0.resource_id] = x0.row_id if len(g0) == 1 else f"{x0.row_id}+{len(g0) - 1}"
+    for g in groups:
         l = g[0]
         cost = sum((x.cost for x in g), Decimal(0))
         row_id = l.row_id if len(g) == 1 else f"{l.row_id}+{len(g) - 1}"
@@ -223,6 +236,19 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
             out.append(_compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, anchors, burst_evidence,
                                     credit_cost, box_groups, assertions, now))
             continue
+        perf = ebs.decode_perf_usage(l.usage_type)
+        if perf is not None:                         # a provisioned IOPS or throughput line of some volume
+            vt, kind = perf
+            if vt == "io1" and kind == "iops" and l.resource_id in io1_row:
+                out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", f"bundled_with_volume_row({io1_row[l.resource_id]})"))
+            elif vt == "io1":
+                out.append(rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", "aws:io1_performance_line_without_its_volume_line"))
+            elif vt == "gp3":
+                out.append(rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", "aws:gp3_provisioned_performance_line:priced_with_its_volume"))
+            else:
+                out.append(rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough",
+                                         ebs.NAMED_NO_TWIN.get(vt, f"aws:volume_performance_line_not_modelled:{vt}")))
+            continue
         ref, why = ebs.decode_volume_usage(l.usage_type)
         if ref is None and why == "not_a_volume_usage_line" and shape is not Shape.CUR:          # category-label shapes: the description names the volume type
             ref, why = ebs.decode_volume_description(l.description)
@@ -237,6 +263,9 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
         offer = catalog.get(ref, region)
         if offer is None:
             out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "source_offer_not_in_catalog"))
+            continue
+        if ref == "io1" and not l.resource_id:      # no per-volume detail: the IOPS of one volume cannot be told from the total
+            out.append(rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "aws:io1_needs_per_volume_detail(no resource id on this input)"))
             continue
         qty = sum((x.quantity for x in g), Decimal(0))
         list_cost = offer.meters[0].rate.amount * qty
@@ -257,6 +286,10 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
             size, size_assumptions = _volume_size(g, month_hours)
             ap = tuple(assumptions) + size_assumptions
             prov_v = prov + (f"; assumptions={','.join(ap)}" if ap else "")
+            if ref == "io1":
+                out.append(_io1_row(l, g, io1_iops.get(l.resource_id), row_id, label, amt, bucket, cost, public, ap, prov, catalog, region,
+                                    avail, anchors, assertions, now, month_hours, shape))
+                continue
             if ref == "gp2":
                 res = gp2_volume(catalog, region, size, ebs.Policy.PEAK, anchors, key=l.resource_id, cost=cost, public_list=public)
                 res_s = gp2_volume(catalog, region, size, ebs.Policy.SUSTAINED, anchors, key=l.resource_id, cost=cost, public_list=public)
@@ -494,21 +527,66 @@ def _gp2_row(row_id, label, amt, bucket, res, res_s, prov, burst_not_needed, sco
     """Known-size gp2 volume: PEAK is the headline; what SUSTAINED matching would add is the second figure (owner decision
     2026-12-14). A volume whose burst is not needed is the customer's word (assertion burst_not_needed), never ours."""
     row = _row(row_id, label, amt, bucket, res, prov + "; perf basis=gp2 PEAK (burst included)")
+    return _second_figure(row, res, res_s, amt, "burst_not_needed", burst_not_needed, scope,
+                          "if the volume's baseline performance is enough (it does not rely on burst), gp3 would save {s:,.2f} instead of {p:,.2f}; "
+                          "the bill cannot show whether it relies on burst", "needs_data: gp3 only wins if burst is not relied on")
+
+
+def _second_figure(row, res, res_s, amt, key, asserted, scope, note_fmt, needs_data_reason):
+    """PEAK matching is the headline; what the weaker matching policy would add is a second figure outside it (owner decision
+    2026-12-14). Whether the weaker policy is enough is the customer's word (assertion `key`), never ours."""
     peak = res.best.saving if res.best is not None else Money.zero(amt.currency)
     if res_s.best is None or res_s.best.saving.amount <= peak.amount:
         return row
     extra = res_s.best.saving - peak
-    note = (f"if the volume's baseline performance is enough (it does not rely on burst), gp3 would save {res_s.best.saving.amount:,.2f} "
-            f"instead of {peak.amount:,.2f}; the bill cannot show whether it relies on burst")
+    note = note_fmt.format(s=res_s.best.saving.amount, p=peak.amount)
     changes = {"provenance": row.provenance + "; " + note}
-    if burst_not_needed:
+    if asserted:
         changes["confirmed_saving"] = extra
     else:
-        changes.update(potential_saving=extra, confirm_key="burst_not_needed", confirm_scope=scope)
+        changes.update(potential_saving=extra, confirm_key=key, confirm_scope=scope)
     if row.status == "already_optimal":                   # nothing provable under PEAK: needs data, out of the headline
-        changes.update(status="gated", reason="needs_data: gp3 only wins if burst is not relied on", confidence="needs-review",
+        changes.update(status="gated", reason=needs_data_reason, confidence="needs-review",
                        recommended="gp3 with explicit IOPS and throughput")
     return dataclasses.replace(row, **changes)
+
+
+def _io1_row(l, g, iops_groups, row_id, label, amt, bucket, cost, public, ap, prov, catalog, region, avail, anchors, assertions, now,
+             month_hours, shape) -> rpt.ReportRow:
+    """One io1 volume of KNOWN size: capacity line plus its provisioned-IOPS line judged as one bundle against gp3 with explicit IOPS and
+    throughput add-backs (D-BUNDLE). PEAK (AWS's published io1 throughput ceiling) is the headline; the 16 KiB-I/O throughput is a second figure."""
+    cur = catalog.currency
+    if not iops_groups:
+        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", "aws:io1_iops_not_on_bill", assumptions=tuple(ap), provenance=prov)
+    iops_lines = [x for gg in iops_groups for x in gg]
+    size, sa = _volume_size(g, month_hours)
+    iops, ia = _volume_size(iops_lines, month_hours)
+    ap = tuple(dict.fromkeys(tuple(ap) + sa + ia))
+    iops_cost = Money(sum(((x.public_od if (x.public_od is not None and shape is Shape.CUR) else x.cost) for x in iops_lines), Decimal(0)), cur)
+    keys = assertion_store.asserted_keys(list(assertions), _context(l, region, "io1"), now)
+
+    def usage(policy):
+        i, t = ebs.io1_perf(iops, policy)
+        u = _block_usage(l.resource_id, "io1", region, cur, cost, public, capacity=size, caps={"blk.iops": i, "blk.throughput_mibps": t},
+                         qty=size, assumptions=ap)
+        return dataclasses.replace(u, source_extras=iops_cost, assertions=keys)
+
+    res = sweep(usage(ebs.Policy.PEAK), catalog, avail, anchors=anchors)
+    res_s = sweep(usage(ebs.Policy.SUSTAINED), catalog, avail, anchors=anchors)
+    i_pk, t_pk = ebs.io1_perf(iops, ebs.Policy.PEAK)
+    src_caps = {**dict(catalog.get("io1", region).caps), "blk.iops": i_pk, "blk.throughput_mibps": t_pk}
+    prov_v = (prov + (f"; assumptions={','.join(ap)}" if ap else "") +
+              f"; perf basis=io1 PEAK: {i_pk:,.0f} provisioned IOPS from the bill, throughput up to {t_pk:,.0f} MiB/s (AWS io1 ceiling); "
+              f"bundle = capacity line + {iops_cost.amount:,.2f} of IOPS charges")
+    if res.status is Status.PASSTHROUGH:
+        return rpt.ReportRow(row_id, label, amt, bucket, "passthrough", str(res.passthrough_reason), provenance=prov_v, assumptions=ap)
+    row = _instance_row(res, row_id, label, amt, bucket, catalog, region, src_caps, prov_v, ap, False, ebs.caveats, ("resource", l.resource_id))
+    if res.best is not None and res.best.addbacks:
+        row = dataclasses.replace(row, provenance=row.provenance + "; gp3 settings: " + ", ".join(
+            f"{a.dim.split('.')[-1]} +{a.units:,.0f} above the baseline" for a in res.best.addbacks))
+    return _second_figure(row, res, res_s, amt, "large_io_throughput_unused", "large_io_throughput_unused" in keys, ("resource", l.resource_id),
+                          "if the volume does not do large sequential I/O (throughput at 16 KiB I/O is enough), gp3 would save {s:,.2f} instead of "
+                          "{p:,.2f}; the bill cannot show the I/O size", "needs_data: gp3 only wins if large-I/O throughput is not needed")
 
 
 def _row(row_id, label, amt, bucket, res: CandidateResult, prov) -> rpt.ReportRow:
