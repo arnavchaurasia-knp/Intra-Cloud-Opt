@@ -1,0 +1,6 @@
+# Runtime and test dependencies (versions in use). Python 3.12.
+duckdb==2.0.1
+openpyxl==3.1.5
+pdfplumber
+pyyaml==6.0.4
+pytest
