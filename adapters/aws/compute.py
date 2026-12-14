@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from adapters.aws.region import strip_region_prefix
 
-_BOX_UT = re.compile(r"^BoxUsage(?::([a-z0-9-]+\.[a-z0-9]+))?$")
+_BOX_UT = re.compile(r"^(?:BoxUsage(?::([a-z0-9-]+\.[a-z0-9]+))?|OnDemand:([a-z0-9-]+\.[a-z0-9]+))$")   # "OnDemand:m5.large" is the aligned-export spelling
 _DESC = re.compile(r"On Demand\s+(.+?)\s+([a-z0-9-]+\.[a-z0-9]+)\s+Instance Hour", re.I)
 _OS_SLUG = {"linux": "linux", "linux/unix": "linux", "windows": "windows", "rhel": "rhel", "suse": "suse",
             "ubuntu pro": "ubuntu_pro", "red hat enterprise linux with ha": "red_hat_enterprise_linux_with_ha"}
@@ -40,7 +40,7 @@ def decode_instance(usage_type: str, description: str) -> tuple[str | None, str 
     itype = None
     m = _BOX_UT.match(strip_region_prefix(usage_type or ""))
     if m:
-        itype = m.group(1) or "m1.small"            # a bare BoxUsage line is the original m1.small
+        itype = m.group(1) or m.group(2) or "m1.small"   # a bare BoxUsage line is the original m1.small
     elif d:
         itype = d.group(2).lower()
     if itype is None:

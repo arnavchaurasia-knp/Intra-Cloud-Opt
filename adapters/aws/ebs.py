@@ -19,6 +19,7 @@ NAMED_NO_TWIN = {"io2": "aws:io2_no_equivalent:durability_class_high_and_tiered_
                  "io2a": "aws:io2_no_equivalent:durability_class_high_and_tiered_rates_not_modelled"}
 _PERF = re.compile(r"^(?:[A-Z0-9]+-)?EBS:(VolumeP-IOPS|VolumeP-Throughput)(?:\.(.*))?$")
 _STEM = re.compile(r"^(?:[A-Z0-9]+-)?EBS:VolumeUsage(?:\.(.*))?$")
+_SHORT = re.compile(r"^(?:[A-Z0-9]+-)?(gp2|gp3|io1)-storage$")      # the aligned-export spelling of a volume-storage line
 
 
 class Policy(str, Enum):
@@ -43,6 +44,9 @@ def gp2_perf(size_gib: Decimal, policy: Policy) -> tuple[Decimal, Decimal]:
 
 def decode_volume_usage(usage_type: str) -> tuple[str | None, str]:
     """-> (offer_ref or None, reason). None means a volume line this slice does not model."""
+    sm = _SHORT.match(usage_type or "")
+    if sm:
+        return VOLUME_SUFFIX[sm.group(1)] if sm.group(1) in VOLUME_SUFFIX else sm.group(1), ""
     m = _STEM.match(usage_type or "")
     if not m:
         return None, "not_a_volume_usage_line"
