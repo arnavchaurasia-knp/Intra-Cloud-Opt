@@ -28,6 +28,7 @@ REGION_BY_LOCATION = {
     "Asia Pacific (Hong Kong)": "ap-east-1", "Middle East (Bahrain)": "me-south-1", "Middle East (UAE)": "me-central-1",
     "Africa (Cape Town)": "af-south-1", "Israel (Tel Aviv)": "il-central-1",
     "us-east-1": "us-east-1", "ap-southeast-1": "ap-southeast-1"}
+REGION_BY_LOCATION.update({code: code for code in list(REGION_BY_LOCATION.values())})     # a region code as the location cell
 
 
 def _rows(path: Path):

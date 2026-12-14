@@ -23,7 +23,7 @@ from pathlib import Path
 from adapters.registry import ROUTES, SIGNATURES
 from core.route.gate import route
 from core.schema.route_record import GateOutcome
-from adapters.aws import bill_cur, bill_flat, bill_pdf, compute, ebs, levers, managed
+from adapters.aws import bill_cur, bill_flat, bill_pdf, bill_table, compute, ebs, levers, managed
 from adapters.aws.normalizer import canonical_service
 from adapters.aws.assumptions import REGISTRY as ASSUMPTIONS
 from adapters.aws.bill import Shape
@@ -90,7 +90,7 @@ def gp2_range(catalog, region, anchors=None) -> tuple[Decimal, Decimal]:
     return lo, hi
 
 
-def _read(path: Path):
+def _read(path: Path, region_hint: str | None = None, notes: list | None = None):
     """Router first (content only), then the reader for the shape it named. A stop carries the router's own reason."""
     rec = route(path, SIGNATURES, ROUTES)
     if rec.gate.outcome is not GateOutcome.PROCEED:
@@ -100,6 +100,14 @@ def _read(path: Path):
         return Shape.CUR, bill_cur.parse(path)
     if shape == "flat_6col":
         return Shape.FLAT_6COL, bill_flat.parse(path)
+    if shape == "labelled_lines":
+        try:
+            lines, ns = bill_table.parse_with_notes(path, region_hint)
+        except bill_table.TableError as e:
+            raise InputError(str(e))
+        if notes is not None:
+            notes.extend(ns)
+        return Shape.FLAT_6COL, lines
     if shape == "console_pdf":
         try:
             return Shape.CONSOLE_PDF, bill_pdf.parse(path)[0]
@@ -171,9 +179,10 @@ def _context(l, region, group) -> dict:
     return {"resource": l.resource_id or "", "group": group or "", "region": region or "", "account": l.usage_account or ""}
 
 
-def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None, parameters=None) -> rpt.Report:
+def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None, parameters=None, region_hint=None) -> rpt.Report:
     """assertions: list of core.assertions.store.Assertion (customer confirmations). scope: run thresholds (config/scope.json)."""
-    shape, lines = _read(path)
+    read_notes: list = []
+    shape, lines = _read(path, region_hint, read_notes)
     assertions = assertions or []
     scope = load_scope() if scope is None else scope
     now = now or datetime.now(timezone.utc)
@@ -321,7 +330,7 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
     out = _apply_levers(out, group_rows, cur, anchors, assertions, now, catalog, parameters)
     view = "payer" if any(x.payer_account and x.usage_account and x.payer_account != x.usage_account for x in lines) else "unknown"
     rep_ = rpt.build(out, total, catalog.snapshot_id, catalog.priced_as_of,
-                     (f"Input: {shape.value}, account view {view}.",), ASSUMPTIONS, scope, UNRESOLVED)
+                     (f"Input: {shape.value}, account view {view}.", *read_notes), ASSUMPTIONS, scope, UNRESOLVED)
     if rep_.unpriced_share is not None and "stop_unpriced_share" in scope and rep_.unpriced_share > Decimal(scope["stop_unpriced_share"]):
         raise InputError(f"{rep_.unpriced_share:.0%} of spend could not be priced (stop bar {Decimal(scope['stop_unpriced_share']):.0%}); "
                          "no recommendation is reliable on this input")

@@ -45,7 +45,7 @@ def _pages(path: Path):
 def classify_document(path: Path) -> str:
     """'console' | 'gst_invoice' | 'other', from the first page only."""
     first = "\n".join(next(_pages(path), []))
-    if "AWS bill summary" in first or "Charges by service" in first:
+    if re.search(r"AWS (estimated )?bill summary", first) or "Charges by service" in first:
         return "console"
     if "GST Invoice" in first:
         return "gst_invoice"
