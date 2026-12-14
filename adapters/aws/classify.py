@@ -71,7 +71,7 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
     if svc in _NOT_RESOURCE_SERVICES:
         return Bucket.NOT_A_RESOURCE, "not_a_resource"
     if ut.startswith(_NETWORK_PREFIX) or _NETWORK_RE.search(ut) or (pdf and re.search(r"data transfer|NAT ?Gateway|IPv4 address|Bandwidth|DataTransfer", probe, re.I)) or svc in ("datatransfer", "vpc", "elb", "directconnect", "transitgateway", "vpn"):
-        return Bucket.NETWORK_TRANSFER, "architecture_dependent"
+        return Bucket.NETWORK_TRANSFER, "no_like_for_like_twin"
     if svc in ("ec2", "ebs"):
         if "EBS:VolumeUsage" in ut or "EBS:VolumeP-" in ut or (pdf and re.search(r"provisioned storage", probe, re.I)):
             return Bucket.TWINNABLE, ""
