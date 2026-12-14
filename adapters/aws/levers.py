@@ -10,9 +10,12 @@ Sources (D-PRICING-TRUTH), all checked 2026-12-10 / 2026-12-14 against the provi
                         List file here, so its spelling is matched by the words "Extended Support" in the line text (seen on real bills).
                         The detector matches those words in the usage type or description.
   cache engine switch   https://aws.amazon.com/elasticache/pricing/  Valkey node-based price is 20% below Redis OSS (verified 2026-12-10).
-  Aurora I/O mode       https://aws.amazon.com/rds/aurora/pricing/  (fetched 2026-12-14) worked example US East (N. Virginia): instance
-                        $0.29 -> $0.377 per hour (x1.3), storage $0.10 -> $0.225 per GB-month (x2.25), I/O $0; the page says I/O-Optimized
-                        helps when I/O exceeds 25% of total Aurora spend. Verified for US East only: elsewhere the finding is shown, never counted.
+  Aurora I/O mode       https://aws.amazon.com/rds/aurora/pricing/  The page says I/O-Optimized helps when I/O exceeds 25% of total Aurora
+                        spend. The factors are read per region from the public RDS Price List (instance InstanceUsage vs InstanceUsageIOOptimized,
+                        Aurora:StorageUsage vs Aurora:IO-OptimizedStorageUsage, ServerlessV2Usage vs ServerlessV2IOOptimizedUsage); e.g.
+                        Mumbai 2026-12-11: db.r6g.large 0.295 -> 0.384, storage 0.11 -> 0.248, capacity unit 0.18 -> 0.24 (the ratios differ,
+                        so no single x1.3 / x2.25 is used). Without a catalog the page's US East worked example (x1.3, x2.25) is the fallback
+                        and counts only for us-east-1; anything a rate cannot be found for is shown, never counted.
 """
 from __future__ import annotations
 
@@ -112,33 +115,79 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
                                evidence="line names Redis OSS on a cache node",
                                caveats=("Client and feature compatibility: Valkey is drop-in only for Redis OSS versions it supports",)))
             continue
-        if svc == "rds" and _AURORA.search(probe) or (svc == "rds" and _AURORA.search(l.description)):
+        if svc == "rds" and _AURORA.search(probe):
             k = (_region(l), l.usage_account)
-            a = aurora.setdefault(k, {"io": [], "storage": [], "instance": [], "optimized": False})
+            a = aurora.setdefault(k, {"io": [], "storage": [], "instance": [], "acu": [], "optimized": False})
             if _AURORA_OPT.search(probe):
                 a["optimized"] = True
             elif _AURORA_IO.search(probe):
-                a["io"].append((row_id, cost))
-            elif _AURORA_INSTANCE.search(probe) and not _AURORA_STORAGE.search(probe.replace("instance hour", "")):
-                a["instance"].append((row_id, cost))
+                a["io"].append((row_id, cost, None))
+            elif _ACU.search(probe):
+                if _V2.search(probe):                            # Serverless v1 has no I/O-Optimized option
+                    a["acu"].append((row_id, cost, _aurora_engine(probe)))
             elif _AURORA_STORAGE.search(probe):
-                a["storage"].append((row_id, cost))
+                a["storage"].append((row_id, cost, _aurora_engine(probe)))
+            elif _AURORA_INSTANCE.search(probe):
+                d = managed.decode("rds", l.usage_type, l.description)
+                a["instance"].append((row_id, cost, d.offer_ref if isinstance(d, managed.Decoded) else None))
     for (region, account), a in aurora.items():
-        if a["optimized"] or not a["io"] or not (a["storage"] or a["instance"]):
+        if a["optimized"] or not a["io"] or not (a["storage"] or a["instance"] or a["acu"]):
             continue
-        io, st, ins = (sum((c for _, c in a[k]), D(0)) for k in ("io", "storage", "instance"))
-        total = io + st + ins
-        optimized = ins * AURORA_INSTANCE_FACTOR + st * AURORA_STORAGE_FACTOR
+        io = sum((c for _, c, _k in a["io"]), D(0))
+        parts, verified, optimized = {}, True, io * 0
+        for kind in ("storage", "instance", "acu"):
+            cost = sum((c for _, c, _k in a[kind]), D(0))
+            parts[kind] = cost
+            for _r, c, key in a[kind]:
+                f, ok = _aurora_factor(catalog, region, kind, key)
+                verified = verified and ok
+                optimized += c * f
+        total = io + sum(parts.values(), D(0))
         saving = total - optimized
         if saving <= 0:
             continue
         anchor = max(a["io"], key=lambda t: t[1])[0]
-        verified = region in AURORA_VERIFIED_REGIONS
+        src = "this region's Price List rates" if verified and catalog is not None else "the pricing page's us-east-1 worked example"
         out.append(Finding("aurora_io_mode", anchor, f"aurora:{region}:{account}", Money(saving, currency),
                            f"I/O is {io / total:.0%} of this account's Aurora spend in {region}; Standard costs {total:,.2f} here and "
-                           f"I/O-Optimized would cost {optimized:,.2f} (instances x1.3, storage x2.25, I/O free)",
-                           evidence=f"I/O {io:,.2f}, storage {st:,.2f}, instances {ins:,.2f}",
+                           f"I/O-Optimized would cost {optimized:,.2f} (instance, storage and capacity-unit rates from {src}; I/O is free)",
+                           evidence=f"I/O {io:,.2f}, storage {parts['storage']:,.2f}, instances {parts['instance']:,.2f}, "
+                                    f"serverless capacity {parts['acu']:,.2f}",
                            caveats=("Switching is limited to once every 30 days",
-                                    "" if verified else f"the x1.3 and x2.25 ratios are verified for us-east-1 only; {region} is not yet verified"),
+                                    "" if verified else f"a rate ratio for {region} could not be read from the Price List: not counted"),
                            verified=verified))
     return out
+
+
+_ACU = re.compile(r"Capacity\s+Unit|\bACU\b", re.I)
+_V2 = re.compile(r"Serverless\s+v2|ServerlessV2", re.I)
+_ENGINE = re.compile(r"Aurora\s+(MySQL|PostgreSQL)", re.I)
+
+
+def _aurora_engine(text: str) -> str | None:
+    m = _ENGINE.search(text)
+    return f"aurora_{m.group(1).lower()}" if m else None
+
+
+def _aurora_factor(catalog, region: str, kind: str, key) -> tuple[Decimal, bool]:
+    """(Standard to I/O-Optimized price factor, verified). From this region's Price List rates when the catalog has them; the
+    pricing page's US East worked example (instance x1.3, storage x2.25) only as a fallback, and verified only there."""
+    fallback = {"instance": AURORA_INSTANCE_FACTOR, "storage": AURORA_STORAGE_FACTOR}.get(kind)
+    if catalog is not None:
+        if kind == "instance" and key:
+            std, io = catalog.get(key, region), catalog.get(f"{key}/io_optimized", region)
+            if std is not None and io is not None:
+                return io.meters[0].rate.amount / std.meters[0].rate.amount, True
+        elif kind in ("storage", "acu"):
+            name = "aurora_storage" if kind == "storage" else "aurora_acu"
+            engines = [key] if key else ["aurora_mysql", "aurora_postgresql"]
+            ratios = set()
+            for e in engines:
+                std, io = catalog.get(f"{name}/{e}/standard", region), catalog.get(f"{name}/{e}/io_optimized", region)
+                if std is not None and io is not None:
+                    ratios.add(io.meters[0].rate.amount / std.meters[0].rate.amount)
+            if len(ratios) == 1:                                  # no engine on the line: only when both engines agree
+                return ratios.pop(), True
+    if fallback is not None:
+        return fallback, region in AURORA_VERIFIED_REGIONS
+    return D(1), False

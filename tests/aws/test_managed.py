@@ -59,7 +59,7 @@ class Catalog_(Base):
     def test_only_on_demand_instance_hours_with_a_known_licence_are_loaded(self):
         refs = {o.offer_ref for o in self.cat.offers if o.service_class == "managed.db"}
         self.assertIn("db.m5.large/sql_server/standard/single_az/included", refs)
-        self.assertTrue(all(r.count("/") == 4 for r in refs))
+        self.assertTrue(all(r.count("/") in (4, 5) for r in refs))      # 5 = an Aurora I/O-Optimized offer, its own config
 
     def test_a_catalog_merge_keeps_every_snapshot_id(self):
         self.assertIn("+aws-managed-", self.cat.snapshot_id)
@@ -85,7 +85,6 @@ class Decode(unittest.TestCase):
     def test_other_charges_and_unowned_licences_are_named_never_twinned(self):
         for svc, ut, desc in (
                 ("rds", "APS3-HeavyUsage:db.r8g.large", "APS3-HeavyUsage:db.r8g.large (Hrs)"),
-                ("rds", "APS3-InstanceUsageIOOptimized:db.r8g.xlarge", "APS3-InstanceUsageIOOptimized:db.r8g.xlarge (Hrs)"),
                 ("rds", "", "hour per vCPU running RDS Extended Support for MySQL 5.7 in Year 3"),
                 ("rds", "", "Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2"),
                 ("elasticache", "APS3-ExtendedSupportYr1_Yr2-NodeUsage:cache.m5.large", "$0.13 per Hr for ExtendedSupport"),
@@ -93,6 +92,91 @@ class Decode(unittest.TestCase):
             self.assertIsInstance(managed.decode(svc, ut, desc), str, desc)
         r = managed.decode("rds", "", "db.m5.large Single-AZ instance hour (or partial hour) running Oracle EE (BYOL)")
         self.assertTrue(r.startswith("aws:managed_engine_or_licence_not_modelled"))
+
+
+class Aurora(Base):
+    """Aurora I/O-Optimized instances, Multi-AZ clusters, serverless and reserved lines, and the I/O-mode lever on the catalog's own rates."""
+    def test_catalog_has_io_optimized_offers_as_their_own_config_and_the_rate_offers(self):
+        o = self.cat.get("db.r6g.large/aurora_postgresql/none/single_az/none/io_optimized", "us-east-1")
+        self.assertEqual(o.variant["config"], "io_optimized")
+        self.assertEqual(self.cat.get("db.r6g.large/aurora_postgresql/none/single_az/none", "us-east-1").variant["config"], "standard")
+        self.assertIsNotNone(self.cat.get("db.r6g.large/aurora_any/none/single_az/none/io_optimized", "us-east-1"))   # same rate on both engines
+        self.assertEqual(self.rate("aurora_storage/aurora_postgresql/io_optimized"), D("0.225"))
+        self.assertEqual(self.cat.get("db.m5d.large/postgresql/none/multi_az_cluster/none", "us-east-1").variant["deployment"], "multi_az_cluster")
+
+    def test_decode_io_optimized_cluster_serverless_and_reserved(self):
+        d = managed.decode("rds", "APS3-InstanceUsageIOOptimized:db.r8g.xl", "APS3-InstanceUsageIOOptimized:db.r8g.xl (Hrs)")
+        self.assertEqual(d.offer_ref, "db.r8g.xlarge/aurora_any/none/single_az/none/io_optimized")      # no engine on the line
+        d = managed.decode("rds", "", "USD 0.384 per RDS db.r6g.large IO-optimized Single-AZ instance hour (or partial hour) running Aurora PostgreSQL.")
+        self.assertEqual(d.offer_ref, "db.r6g.large/aurora_postgresql/none/single_az/none/io_optimized")
+        d = managed.decode("rds", "Multi-AZClusterUsage:db.m5d.large", "$0.585 per RDS db.m5d.large Multi-AZ (two readable standbys) instance hour (or partial hour) running PostgreSQL")
+        self.assertEqual(d.offer_ref, "db.m5d.large/postgresql/none/multi_az_cluster/none")
+        self.assertEqual(managed.decode("rds", "", "Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2"), "aws:managed_serverless_capacity")
+        self.assertEqual(managed.decode("rds", "APS3-HeavyUsage:db.r8g.large", "APS3-HeavyUsage:db.r8g.large (Hrs)"), "aws:managed_reserved_commitment")
+
+    def test_a_standard_instance_never_twins_with_an_io_optimized_one(self):
+        from core.schema.resource_usage import CostSplit, DataRichness, ResourceUsage
+        from core.money import Money
+        from core.sweep.sweep import sweep, Availability
+        ref = "db.r6g.large/aurora_postgresql/none/single_az/none"
+        src = self.cat.get(ref, "us-east-1")
+        u = ResourceUsage("r", "r:x", "managed.db", "us-east-1", ref, dict(src.variant), {"time_hours": D(730)},
+                          CostSplit(unblended=Money(D("190"), "USD")), DataRichness.L1_LINE)
+        res = sweep(u, self.cat, lambda a, b: Availability.YES, anchors=self.anchors)
+        same_engine = [x for x in res.rejected if x.offer_ref.endswith("aurora_postgresql/none/single_az/none/io_optimized")]
+        self.assertTrue(same_engine and all(x.gate == "variant" and "config" in x.reason for x in same_engine))
+        self.assertFalse(any(c.offer_ref.endswith("/io_optimized") for c in res.ranked))
+
+    def test_multi_az_cluster_keeps_its_deployment_and_an_arm_twin_waits_for_the_assertion(self):
+        ref = "db.m5d.xlarge/postgresql/none/multi_az_cluster/none"
+        line = [RDS, USE1, "Multi-AZClusterUsage:db.m5d.xlarge",
+                "$x per RDS db.m5d.xlarge Multi-AZ (two readable standbys) instance hour (or partial hour) running PostgreSQL", "730",
+                str((self.rate(ref) * 730).quantize(D("0.0001")))]
+        rep = self.bill([line], [Assertion("isa_compatible", True, "all")])
+        r = {x.row_id: x for x in rep.rows}["F01"]
+        self.assertEqual(r.recommended, "db.m6gd.xlarge")
+        want = self.rate(ref) - self.rate("db.m6gd.xlarge/postgresql/none/multi_az_cluster/none")
+        self.assertEqual(rep.confirmed.amount.quantize(D("0.01")), (want * 730).quantize(D("0.01")))
+
+    def test_serverless_and_reserved_lines_are_named_in_the_report(self):
+        r = self.bill([[RDS, USE1, "", "$0.12 per Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2", "1000", "120"],
+                       [RDS, USE1, "HeavyUsage:db.r6g.large", "HeavyUsage:db.r6g.large (Hrs)", "730", "100"]])
+        self.assertEqual([x.reason for x in r.rows], ["aws:managed_serverless_capacity", "aws:managed_reserved_commitment"])
+
+    def lines(self, io="200", storage="100", instance="100", acu=None, region=USE1):
+        mk = lambda ut, d, q, c: [RDS, region, ut, d, q, c]
+        out = [mk("Aurora:StorageIOUsage", "$0.20 per 1 million I/O requests for Aurora PostgreSQL", "1000", io),
+               mk("Aurora:StorageUsage", "$0.10 per GB-month of consumed storage for Aurora PostgreSQL", "1000", storage),
+               mk("InstanceUsage:db.r6g.large", "$0.26 per RDS db.r6g.large Single-AZ instance hour (or partial hour) running Aurora PostgreSQL", "730", instance)]
+        if acu:
+            out.append(mk("", "$0.12 per Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2", "1000", acu))
+        return out
+
+    def test_io_mode_lever_reads_the_catalogs_own_ratios_and_says_so(self):
+        rep = self.bill(self.lines())
+        r = {x.row_id: x for x in rep.rows}["F01"]
+        self.assertEqual((r.status, r.lever), ("optimized", "aurora_io_mode"))
+        ins, sto = self.rate("db.r6g.large/aurora_postgresql/none/single_az/none/io_optimized") / self.rate("db.r6g.large/aurora_postgresql/none/single_az/none"), \
+            self.rate("aurora_storage/aurora_postgresql/io_optimized") / self.rate("aurora_storage/aurora_postgresql/standard")
+        self.assertEqual(r.saving_low.amount.quantize(D("0.01")), (D(400) - (D(100) * ins + D(100) * sto)).quantize(D("0.01")))
+        self.assertIn("Price List rates", r.provenance)
+
+    def test_serverless_capacity_uses_its_own_ratio(self):
+        rep = self.bill(self.lines(acu="120"))
+        r = {x.row_id: x for x in rep.rows}["F01"]
+        acu = self.rate("aurora_acu/aurora_postgresql/io_optimized") / self.rate("aurora_acu/aurora_postgresql/standard")
+        ins = self.rate("db.r6g.large/aurora_postgresql/none/single_az/none/io_optimized") / self.rate("db.r6g.large/aurora_postgresql/none/single_az/none")
+        sto = self.rate("aurora_storage/aurora_postgresql/io_optimized") / self.rate("aurora_storage/aurora_postgresql/standard")
+        self.assertEqual(r.saving_low.amount.quantize(D("0.01")), (D(520) - (D(100) * ins + D(100) * sto + D(120) * acu)).quantize(D("0.01")))
+
+    def test_a_region_the_catalog_has_no_rates_for_is_shown_not_counted(self):
+        rep = self.bill(self.lines(region="Europe (Ireland)"))
+        r = {x.row_id: x for x in rep.rows}["F01"]
+        self.assertEqual((r.status, r.confirm_key), ("gated", "region_rates_verified"))
+
+    def test_low_io_share_means_no_finding(self):
+        r = {x.row_id: x for x in self.bill(self.lines(io="2", instance="300")).rows}["F01"]
+        self.assertEqual(r.lever, "")
 
 
 class Rows(Base):

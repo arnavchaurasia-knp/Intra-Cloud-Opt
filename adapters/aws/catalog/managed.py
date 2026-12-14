@@ -5,8 +5,12 @@ Same rules as the EC2 loader: one pinned version per offer, SHA-256 of every fil
 rate is a defect (never a saving), and nothing not modelled is silently dropped (it lands in `excluded` with a reason).
 
 What is modelled: instance-hour rows only (the rows that a like-for-like instance move re-prices).
-  RDS          InstanceUsage and Multi-AZUsage, licence "No license required" or "License included". Bring-your-own-licence,
-               bring-your-own-media and marketplace rows are excluded: a licence the customer owns does not move with a price.
+  RDS          InstanceUsage, Multi-AZUsage and Multi-AZClusterUsage (readable standbys), and Aurora InstanceUsageIOOptimized, licence
+               "No license required" or "License included". Bring-your-own-licence, bring-your-own-media and marketplace rows are excluded:
+               a licence the customer owns does not move with a price. An I/O-Optimized instance is a different storage configuration
+               ("config" variant) and twins only with other I/O-Optimized instances.
+  Aurora rates Standard and I/O-Optimized storage (per GB-month) and Serverless v2 capacity (per capacity-unit hour) are loaded as
+               rate offers (class managed.rate), not twinned: they let the I/O-mode lever use this region's real ratios.
   ElastiCache  NodeUsage (Redis, Valkey, Memcached). Outposts, durability and Extended Support rows are separate charges.
   OpenSearch   ESInstance. Extended Support, reserved "hourly fee" and storage rows are separate charges.
 Capability facts beyond vCPU and memory come from the EC2 facts of the same hardware family (db.m6i.large = m6i.large).
@@ -32,7 +36,8 @@ from core.schema.offer import Catalog, Meter, Offer
 LOADER_VERSION = "1"
 OFFERS = {"AmazonRDS": "managed.db", "AmazonElastiCache": "managed.cache", "AmazonES": "managed.search"}
 LICENCES = {"No license required": "none", "License included": "included"}
-_RDS_UT = re.compile(r"^(?:[A-Z0-9]+-)?(InstanceUsage|Multi-AZUsage):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
+_RDS_UT = re.compile(r"^(?:[A-Z0-9]+-)?(InstanceUsage|Multi-AZUsage|Multi-AZClusterUsage|InstanceUsageIOOptimized):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
+_AURORA_RATE_UT = re.compile(r"^(?:[A-Z0-9]+-)?Aurora:(StorageUsage|IO-OptimizedStorageUsage|ServerlessV2Usage|ServerlessV2IOOptimizedUsage)$")
 _CACHE_UT = re.compile(r"^(?:[A-Z0-9]+-)?NodeUsage:(cache\.[a-z0-9-]+\.[a-z0-9]+)$")
 _SEARCH_UT = re.compile(r"^(?:[A-Z0-9]+-)?ESInstance:([a-z0-9-]+\.[a-z0-9]+)$")
 
@@ -40,7 +45,7 @@ _SCHEMA = """
 create table meta(key varchar, value varchar);
 create table offers(region varchar, offer_ref varchar, service_class varchar, itype varchar, engine varchar, edition varchar,
                     deployment varchar, licence varchar, vcpu varchar, mem_gib varchar, rate varchar, unit_src varchar,
-                    sku varchar, usage_type varchar);
+                    sku varchar, usage_type varchar, config varchar);
 create table excluded(region varchar, offer varchar, reason varchar, n bigint, example varchar);
 create table defects(region varchar, offer varchar, kind varchar, sku varchar, usage_type varchar, detail varchar);
 """
@@ -49,6 +54,26 @@ _COLS = ('SKU, TermType, Unit, PricePerUnit, Currency, "Product Family" AS famil
 _RDS = ', "Memory" AS mem, "Database Engine" AS engine, "Database Edition" AS edition, "License Model" AS licence, "Deployment Option" AS deploy'
 _CACHE = ', Memory AS mem, "Cache Engine" AS engine'
 _SEARCH = ', "Memory (GiB)" AS mem'
+
+
+def _aurora_rate_rows(path: Path, region: str):
+    """Aurora storage and Serverless v2 capacity rates, per engine: (ref, engine, rate). Engine-neutral rows ('Any') are skipped."""
+    con = duckdb.connect()
+    con.execute(f"create view p as select * from read_csv('{path.as_posix()}', skip=5, header=true, all_varchar=true, ignore_errors=true)")
+    out = []
+    for ut, price, engine, rc, term in con.execute(
+            'select usageType, PricePerUnit, "Database Engine", "Region Code", TermType from p '
+            "where \"Product Family\" in ('Database Storage','ServerlessV2')").fetchall():
+        m = _AURORA_RATE_UT.match(ut or "")
+        eng = _slug(engine or "")
+        if not m or term != "OnDemand" or rc != region or eng not in ("aurora_mysql", "aurora_postgresql"):
+            continue
+        kind, mode = {"StorageUsage": ("aurora_storage", "standard"), "IO-OptimizedStorageUsage": ("aurora_storage", "io_optimized"),
+                      "ServerlessV2Usage": ("aurora_acu", "standard"), "ServerlessV2IOOptimizedUsage": ("aurora_acu", "io_optimized")}[m.group(1)]
+        rate = _dec(price)
+        if rate is not None and rate > 0:
+            out.append((f"{kind}/{eng}/{mode}", eng, rate))
+    return out
 
 
 def _rows(path: Path, offer: str):
@@ -86,25 +111,28 @@ def _read(offer: str, region: str, path: Path):
             if licence is None:
                 excl["licence_model_unmodelled"] += 1
                 continue
-            deployment = "multi_az" if m.group(1) == "Multi-AZUsage" else "single_az"
-            if (r["deploy"] or "").replace("-", "_").lower() != deployment:
+            deployment = {"Multi-AZUsage": "multi_az", "Multi-AZClusterUsage": "multi_az_cluster"}.get(m.group(1), "single_az")
+            deploy_col = (r["deploy"] or "")
+            if (not deploy_col.startswith("Multi-AZ (") if deployment == "multi_az_cluster" else
+                    deploy_col.replace("-", "_").lower() != deployment):
                 excl["deployment_mismatch"] += 1
                 continue
+            config = "io_optimized" if m.group(1) == "InstanceUsageIOOptimized" else "standard"
             itype, engine, edition = r["itype"], _slug(r["engine"] or ""), _slug(r["edition"] or "") or "none"     # the column spells the size in full; the usage type abbreviates it ("16xl")
-            ref = f"{itype}/{engine}/{edition}/{deployment}/{licence}"
+            ref = f"{itype}/{engine}/{edition}/{deployment}/{licence}" + ("/io_optimized" if config == "io_optimized" else "")
         elif offer == "AmazonElastiCache":
             m = _CACHE_UT.match(ut)
             if not m:
                 excl["not_a_node_hour_row"] += 1
                 continue
-            itype, engine, edition, deployment, licence = r["itype"], _slug(r["engine"] or ""), "", "", ""
+            itype, engine, edition, deployment, licence, config = r["itype"], _slug(r["engine"] or ""), "", "", "", ""
             ref = f"{itype}/{engine}"
         else:
             m = _SEARCH_UT.match(ut)
             if not m:
                 excl["not_an_instance_hour_row"] += 1
                 continue
-            itype, engine, edition, deployment, licence = r["itype"], "opensearch", "", "", ""
+            itype, engine, edition, deployment, licence, config = r["itype"], "opensearch", "", "", "", ""
             ref = itype
         vcpu, mem, rate = _parse_int(r["vCPU"]), _mem(r["mem"]), _dec(r["PricePerUnit"])
         if vcpu is None or mem is None:
@@ -118,8 +146,28 @@ def _read(offer: str, region: str, path: Path):
                 defects.append((region, offer, "duplicate_conflict", r["SKU"], ut, f"{ref} has two different rates"))
             continue
         seen[ref] = r["PricePerUnit"]
-        out.append((region, ref, cls, itype, engine, edition, deployment, licence, str(vcpu), str(mem), str(rate), r["Unit"], r["SKU"], ut))
+        out.append((region, ref, cls, itype, engine, edition, deployment, licence, str(vcpu), str(mem), str(rate), r["Unit"], r["SKU"], ut,
+                    config))
+    if offer == "AmazonRDS":                      # an I/O-Optimized line often carries no engine text; both Aurora engines are priced alike
+        out += _engine_neutral(out)
+        for ref, engine, rate in _aurora_rate_rows(path, region):
+            out.append((region, ref, "managed.rate", ref, engine, "", "", "", "0", "0", str(rate), "", "", "", ""))
     return out, excl, defects
+
+
+def _engine_neutral(rows):
+    """An 'aurora_any' twin of every I/O-Optimized Aurora instance where both engines have the same rate (never where they differ)."""
+    by: dict = {}
+    for r in rows:
+        if r[14] == "io_optimized" and r[4] in ("aurora_mysql", "aurora_postgresql"):
+            by.setdefault((r[0], r[3], r[6], r[7]), {})[r[4]] = r
+    out = []
+    for (region, itype, deployment, licence), e in by.items():
+        if len(e) == 2 and e["aurora_mysql"][10] == e["aurora_postgresql"][10]:
+            r = e["aurora_postgresql"]
+            out.append((region, f"{itype}/aurora_any/none/{deployment}/{licence}/io_optimized", r[2], itype, "aurora_any", "none", deployment,
+                        licence, r[8], r[9], r[10], r[11], r[12], r[13], "io_optimized"))
+    return out
 
 
 def build_snapshot(raw: dict[tuple[str, str], Path], versions: dict[str, str], out_db: Path, urls: dict | None = None) -> dict:
@@ -137,7 +185,7 @@ def build_snapshot(raw: dict[tuple[str, str], Path], versions: dict[str, str], o
     for (offer, region), p in sorted(raw.items()):
         rows, excl, defects = _read(offer, region, p)
         for row in sorted(rows, key=lambda x: (x[1], x[13])):
-            con.execute("insert into offers values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", list(row))
+            con.execute("insert into offers values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", list(row))
         for reason, n in sorted(excl.items()):
             con.execute("insert into excluded values (?,?,?,?,?)", [region, offer, reason, n, ""])
         for d in defects:
@@ -165,16 +213,20 @@ def load_catalog(db: Path, regions: list[str] | None = None) -> Catalog:
     meta = dict(con.execute("select key, value from meta").fetchall())
     want = regions or meta["regions"].split(",")
     offers = []
-    for (region, ref, cls, itype, engine, edition, deployment, licence, vcpu, mem, rate, *_rest) in \
+    for (region, ref, cls, itype, engine, edition, deployment, licence, vcpu, mem, rate, _unit, _sku, _ut, config) in \
             con.execute("select * from offers order by region, offer_ref").fetchall():
         if region not in want:
+            continue
+        if cls == "managed.rate":                     # Aurora storage / capacity-unit rates: looked up by the lever, never twinned
+            kind = "time_hours" if ref.startswith("aurora_acu") else "capacity_gib_month"
+            offers.append(Offer(ref, cls, region, {}, {}, (Meter(kind, Money(Decimal(rate), CURRENCY)),)))
             continue
         base = re.sub(r"^(db|cache)\.", "", itype)
         base = re.sub(r"\.search$", "", base)
         caps = dict(ec2_facts.vm_caps(base))                  # same hardware family as the EC2 type of the same name
         caps.update({"cpu.logical": Decimal(vcpu), "mem.gib": Decimal(mem)})          # the Price List's own figures win
         variant = {"engine": engine} if cls == "managed.cache" else {} if cls == "managed.search" else \
-            {"engine": engine, "edition": edition, "deployment": deployment, "licence": licence}
+            {"engine": engine, "edition": edition, "deployment": deployment, "licence": licence, "config": config}
         offers.append(Offer(ref, cls, region, variant, caps, (Meter("time_hours", Money(Decimal(rate), CURRENCY)),)))
     con.close()
     pub = json.loads(meta["publication_dates"])

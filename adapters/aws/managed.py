@@ -12,10 +12,13 @@ from dataclasses import dataclass
 
 from adapters.aws.region import strip_region_prefix
 
-_NOT_HOURS = re.compile(r"Extended\s?Support|IOOptimized|I/O-Optimized|Reserved|HeavyUsage|Unused|Outpost|SyncDurability|Serverless|"
-                        r"Capacity Unit|OCU|hourly fee|per NIH|Mirror|Proxy|Backup|Snapshot|Storage|IOPS|Transfer", re.I)
-_RDS_UT = re.compile(r"^(InstanceUsage|Multi-AZUsage):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
-_RDS_DESC = re.compile(r"(db\.[a-z0-9-]+\.[a-z0-9]+)\s+(Single-AZ|Multi-AZ)\s+instance\s+hour[^,]*?\brunning\s+(.+?)\s*$", re.I)
+_RESERVED = re.compile(r"Reserved|HeavyUsage|hourly fee|reserved instance", re.I)
+_SERVERLESS = re.compile(r"Serverless|Capacity Unit|\bACU\b|OCU", re.I)
+_NOT_HOURS = re.compile(r"Extended\s?Support|Unused|Outpost|SyncDurability|per NIH|Mirror|Proxy|Backup|Snapshot|Storage|IOPS|Transfer|"
+                        r"Global|Limitless|I/O requests", re.I)
+_RDS_UT = re.compile(r"^(InstanceUsage|Multi-AZUsage|Multi-AZClusterUsage|InstanceUsageIOOptimized):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
+_RDS_DESC = re.compile(r"(db\.[a-z0-9-]+\.[a-z0-9]+)(?:\s+IO-optimized)?\s+(Single-AZ|Multi-AZ(?:\s*\((?:two\s+)?readable standbys\))?)\s+"
+                       r"instance\s+hour[^,]*?\brunning\s+(.+?)\s*$", re.I)
 _CACHE_UT = re.compile(r"^NodeUsage:(cache\.[a-z0-9-]+\.[a-z0-9]+)$")
 _CACHE_DESC = re.compile(r"\b([a-z]\d[a-z0-9-]*\.[a-z0-9]+)\s+(?:cache\s+)?node[- ]hour[^,]*?\brunning\s+(redis|valkey|memcached)\b", re.I)
 _CACHE_ENGINE = re.compile(r"\b(redis|valkey|memcached)\b", re.I)
@@ -32,6 +35,15 @@ class Decoded:
     offer_ref: str
     itype: str
     engine: str
+
+
+def _other_charge(text: str) -> str:
+    """The named reason a line is a managed-service charge that is not an on-demand instance hour, or '' when it may be one."""
+    if _RESERVED.search(text):
+        return "aws:managed_reserved_commitment"                 # a commitment: this version gives no purchase advice (AGENTS.md 15.3)
+    if _SERVERLESS.search(text):
+        return "aws:managed_serverless_capacity"                 # capacity units follow use: no like-for-like instance twin
+    return "aws:managed_not_an_instance_hour" if _NOT_HOURS.search(text) else ""
 
 
 def _full_size(itype: str) -> str:
@@ -56,22 +68,29 @@ def decode(service: str | None, usage_type: str, description: str) -> Decoded | 
     if service == "rds":
         m = _RDS_UT.match(ut)
         dm = _RDS_DESC.search(d)
-        if m is None and (dm is None or _NOT_HOURS.search(d.split("running")[0])):
-            return "aws:managed_not_an_instance_hour"
-        if m is None and _NOT_HOURS.search(ut):
-            return "aws:managed_not_an_instance_hour"
+        if m is None:
+            other = _other_charge(f"{ut} {d}")
+            if other or dm is None or _NOT_HOURS.search(d.split("running")[0]):
+                return other or "aws:managed_not_an_instance_hour"
+        io_opt = bool((m and m.group(1) == "InstanceUsageIOOptimized") or re.search(r"IO-optimized|I/O-Optimized", d, re.I))
         if dm is None:                                           # a usage type but no engine text: the bill does not say
-            return "aws:managed_engine_unknown"
+            if not io_opt:
+                return "aws:managed_engine_unknown"
+            engine, edition, licence = "aurora_any", "none", "none"        # I/O-Optimized exists for Aurora only and both engines are priced alike
+        else:
+            eng = _rds_engine(dm.group(3).rstrip("."))
+            if eng is None:
+                return f"aws:managed_engine_or_licence_not_modelled:{dm.group(3).strip().lower()[:40]}"
+            engine, edition, licence = eng
         itype = _full_size(m.group(2) if m else dm.group(1).lower())
-        deployment = "multi_az" if (m.group(1) == "Multi-AZUsage" if m else dm.group(2).lower() == "multi-az") else "single_az"
-        eng = _rds_engine(dm.group(3))
-        if eng is None:
-            return f"aws:managed_engine_or_licence_not_modelled:{dm.group(3).strip().lower()[:40]}"
-        engine, edition, licence = eng
-        return Decoded("managed.db", f"{itype}/{engine}/{edition}/{deployment}/{licence}", itype, engine)
+        group = m.group(1) if m else dm.group(2).lower()
+        deployment = ("multi_az_cluster" if group == "Multi-AZClusterUsage" or "readable" in group else
+                      "multi_az" if group.lower().startswith("multi-az") else "single_az")
+        ref = f"{itype}/{engine}/{edition}/{deployment}/{licence}" + ("/io_optimized" if io_opt else "")
+        return Decoded("managed.db", ref, itype, engine)
     if service == "elasticache":
-        if _NOT_HOURS.search(f"{ut} {d}"):
-            return "aws:managed_not_an_instance_hour"
+        if _other_charge(f"{ut} {d}"):
+            return _other_charge(f"{ut} {d}")
         m, dm, em = _CACHE_UT.match(ut), _CACHE_DESC.search(d), _CACHE_ENGINE.search(d)
         if m is None and dm is None:
             return "aws:managed_not_an_instance_hour"
@@ -81,8 +100,8 @@ def decode(service: str | None, usage_type: str, description: str) -> Decoded | 
             return "aws:managed_engine_unknown"
         return Decoded("managed.cache", f"{itype}/{eng}", itype, eng)
     if service == "opensearch":
-        if _NOT_HOURS.search(f"{ut} {d}"):
-            return "aws:managed_not_an_instance_hour"
+        if _other_charge(f"{ut} {d}"):
+            return _other_charge(f"{ut} {d}")
         m, dm = _SEARCH_UT.match(ut), _SEARCH_DESC.search(d)
         if m is None and dm is None:
             return "aws:managed_not_an_instance_hour"

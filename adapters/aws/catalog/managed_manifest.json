@@ -42,23 +42,23 @@
     },
     "AmazonRDS/ap-northeast-1": {
       "defects": 0,
-      "excluded": 29056,
-      "offers": 2347
+      "excluded": 28731,
+      "offers": 2741
     },
     "AmazonRDS/ap-south-1": {
       "defects": 0,
-      "excluded": 20611,
-      "offers": 1675
+      "excluded": 20420,
+      "offers": 1926
     },
     "AmazonRDS/ap-southeast-1": {
       "defects": 0,
-      "excluded": 22684,
-      "offers": 1775
+      "excluded": 22493,
+      "offers": 2026
     },
     "AmazonRDS/us-east-1": {
       "defects": 0,
-      "excluded": 30202,
-      "offers": 2647
+      "excluded": 29831,
+      "offers": 3103
     }
   },
   "files": [
@@ -159,7 +159,7 @@
     "ap-southeast-1",
     "us-east-1"
   ],
-  "snapshot_hash": "fa1fe4e7fd8016d08767810167636ac5cad43539b05f66cb4689c5eac6decbeb",
+  "snapshot_hash": "e5a7afd07f038e45983f8b6453f58b64d3f2af52926f0312da99d62f14952e1a",
   "versions": {
     "AmazonES": "20261210175508",
     "AmazonElastiCache": "20261210175511",

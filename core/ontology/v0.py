@@ -163,7 +163,7 @@ def managed_profile(service_class: str, variant_dims: tuple[str, ...], equivalen
 
 def profile_for(service_class: str, equivalence: str = "strict") -> ClassProfile | None:
     builders = {"compute.vm": lambda: vm_profile(equivalence), "storage.block": lambda: BLOCK_PROFILE,    # data, not a branch (L10)
-                "managed.db": lambda: managed_profile("managed.db", ("engine", "edition", "deployment", "licence"), equivalence),
+                "managed.db": lambda: managed_profile("managed.db", ("engine", "edition", "deployment", "licence", "config"), equivalence),
                 "managed.cache": lambda: managed_profile("managed.cache", ("engine",), equivalence),
                 "managed.search": lambda: managed_profile("managed.search", (), equivalence)}
     build = builders.get(service_class)
