@@ -19,6 +19,13 @@ _NOT_HOURS = re.compile(r"Extended\s?Support|Unused|Outpost|SyncDurability|per N
 _RDS_UT = re.compile(r"^(InstanceUsage|Multi-AZUsage|Multi-AZClusterUsage|InstanceUsageIOOptimized):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
 _RDS_DESC = re.compile(r"(db\.[a-z0-9-]+\.[a-z0-9]+)(?:\s+IO-optimized)?\s+(Single-AZ|Multi-AZ(?:\s*\((?:two\s+)?readable standbys\))?)\s+"
                        r"instance\s+hour[^,]*?\brunning\s+(.+?)\s*$", re.I)
+# an instance-hour line whose text names the class and the deployment but not the engine (cut-off PDF text, label exports):
+# the engine then comes from the bill's own product name ("... for PostgreSQL"), never from a guess
+_RDS_LOOSE = re.compile(r"(db\.[a-z0-9-]+\.[a-z0-9]+)\s*(?:IO-optimized\s+)?(Single-AZ|Multi-AZ(?:\s*\((?:two\s+)?readable standbys\))?)", re.I)
+_BARE_DB = re.compile(r"db\.[a-z0-9-]+\.[a-z0-9]+")
+_ENGINE_WORDS = (("aurora postgresql", "aurora_postgresql"), ("aurora mysql", "aurora_mysql"), ("postgresql", "postgresql"),
+                 ("postgres", "postgresql"), ("mariadb", "mariadb"), ("mysql", "mysql"))
+_LICENSED_ENGINE = re.compile(r"SQL Server|Oracle|Db2", re.I)
 _CACHE_UT = re.compile(r"^NodeUsage:(cache\.[a-z0-9-]+\.[a-z0-9]+)$")
 _CACHE_DESC = re.compile(r"\b([a-z]\d[a-z0-9-]*\.[a-z0-9]+)\s+(?:cache\s+)?node[- ]hour[^,]*?\brunning\s+(redis|valkey|memcached)\b", re.I)
 _CACHE_ENGINE = re.compile(r"\b(redis|valkey|memcached)\b", re.I)
@@ -62,7 +69,28 @@ def _rds_engine(text: str) -> tuple[str, str, str] | None:
     return None
 
 
-def decode(service: str | None, usage_type: str, description: str) -> Decoded | str:
+def _rds_loose(ut: str, d: str, product: str) -> "Decoded | str":
+    """RDS instance hour with no 'running <engine>' text. Engine from the line text, else the product name; unknown stays unknown."""
+    if _NOT_HOURS.search(d):
+        return "aws:managed_not_an_instance_hour"
+    lm = _RDS_LOOSE.search(d)
+    if lm is None:
+        return "aws:managed_engine_unknown" if _BARE_DB.fullmatch(ut) else "aws:managed_not_an_instance_hour"
+    text = f"{d} {product}"
+    lic = _LICENSED_ENGINE.search(text)
+    if lic:
+        return f"aws:managed_engine_or_licence_not_modelled:{lic.group(0).lower()}"
+    low = text.lower()
+    engine = next((v for k, v in _ENGINE_WORDS if k in low), None)
+    if engine is None:
+        return "aws:managed_engine_unknown"
+    group = lm.group(2).lower()
+    deployment = "multi_az_cluster" if "readable" in group else "multi_az" if group.startswith("multi-az") else "single_az"
+    itype = _full_size(lm.group(1).lower())
+    return Decoded("managed.db", f"{itype}/{engine}/none/{deployment}/none", itype, engine)
+
+
+def decode(service: str | None, usage_type: str, description: str, product: str = "") -> Decoded | str:
     """service: the canonical service ('rds', 'elasticache', 'opensearch'). A string result is the reason it is not twinned."""
     ut, d = strip_region_prefix(usage_type or ""), description or ""
     if service == "rds":
@@ -70,8 +98,12 @@ def decode(service: str | None, usage_type: str, description: str) -> Decoded | 
         dm = _RDS_DESC.search(d)
         if m is None:
             other = _other_charge(f"{ut} {d}")
-            if other or dm is None or _NOT_HOURS.search(d.split("running")[0]):
-                return other or "aws:managed_not_an_instance_hour"
+            if other:
+                return other
+            if dm is None:
+                return _rds_loose(ut, d, product)
+            if _NOT_HOURS.search(d.split("running")[0]):
+                return "aws:managed_not_an_instance_hour"
         io_opt = bool((m and m.group(1) == "InstanceUsageIOOptimized") or re.search(r"IO-optimized|I/O-Optimized", d, re.I))
         if dm is None:                                           # a usage type but no engine text: the bill does not say
             if not io_opt:

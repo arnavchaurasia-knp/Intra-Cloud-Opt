@@ -400,7 +400,7 @@ def _compute_row(l, g, row_id, label, amt, bucket, cost, shape, catalog, avail, 
 def _managed_row(l, g, row_id, label, amt, cost, shape, catalog, avail, anchors, assertions, now, svc):
     """A managed instance-hour line (database, cache node, search node): decode, price against the managed catalog, sweep."""
     cur = catalog.currency
-    dec = managed.decode(svc, l.usage_type, l.description)
+    dec = managed.decode(svc, l.usage_type, l.description, l.service)
     if isinstance(dec, str):
         return rpt.ReportRow(row_id, label, amt, Bucket.NO_TWIN_YET, "passthrough", dec)
     region = region_from_usage_type(l.usage_type) or bill_flat.REGION_BY_LOCATION.get(l.region_raw) or \
