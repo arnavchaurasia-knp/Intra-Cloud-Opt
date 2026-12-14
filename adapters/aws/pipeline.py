@@ -493,7 +493,7 @@ def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None)
         if pl.placement is lever_registry.Placement.ALTERNATIVE:
             by_row[f.anchor_row] = dataclasses.replace(base, alternatives=base.alternatives + (f"{lv.label}: {f.saving.amount:,.2f} (not additive)",))
             continue
-        common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, provenance=(base.provenance + "; " if base.provenance else "") +
+        common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, upper_bound=lv.upper_bound, provenance=(base.provenance + "; " if base.provenance else "") +
                       "basis=on_demand list; lever=" + lv.id + "; " + why, caveats=caveats, bucket=base.bucket)
         if pl.placement is lever_registry.Placement.HEADLINE:
             by_row[f.anchor_row] = dataclasses.replace(base, status="optimized", reason="", saving_low=f.saving, saving_high=f.saving,

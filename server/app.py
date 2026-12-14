@@ -69,6 +69,11 @@ def summary_markdown(rep: rpt.Report, record) -> str:
         asks = [r for r in rep.rows if r.potential_saving is not None and r.potential_saving.amount]
         asks.sort(key=lambda r: -r.potential_saving.amount)
         out += [f"- {r.label}: {r.potential_saving.amount:,.2f} if `{r.confirm_key}` holds" for r in asks[:8]]
+    if rep.potential_upper is not None and rep.potential_upper.amount:
+        out += ["", f"Upper bound, not an estimate: up to **{rep.potential_upper.amount:,.2f} {cur}** if cold S3 Standard data is infrequently accessed "
+                    "(how often data is read is not on a bill)."]
+    if rep.confirmed_upper is not None and rep.confirmed_upper.amount:
+        out += ["", f"Customer-confirmed upper bound: up to **{rep.confirmed_upper.amount:,.2f} {cur}**."]
     out += ["", "## Caveats"] + [f"- {n}" for n in rep.notes]
     share = rep.coverage.actionable_share
     out += ["", "## Confidence",

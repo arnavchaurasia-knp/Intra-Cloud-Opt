@@ -39,6 +39,7 @@ class Lever:
     effort: str                      # derived by the adapter through core.effort, never hand-typed
     confirm_key: str = ""            # assertion that unlocks it; empty = counts without confirmation
     composes_with: tuple[str, ...] = ()   # lever ids that may claim a different component of the same resource
+    upper_bound: bool = False        # the figure is a CEILING (it assumes the most favourable facts), never an estimate: reported on its own line
 
 
 @dataclass(frozen=True)

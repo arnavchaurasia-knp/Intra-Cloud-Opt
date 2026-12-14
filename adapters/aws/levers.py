@@ -24,6 +24,11 @@ Sources (D-PRICING-TRUTH), all checked 2026-12-10 / 2026-12-14 against the provi
                         (0.023, no retrieval fee), us-east-1 rates; per bucket from the bill's own storage and retrieval lines (CUR resource id),
                         so a bucket retrieved heavily enough is cheaper on Standard. Requests, minimum-duration and 128 KB minimum-size charges are not
                         modelled (the first two usually favour moving to Standard; a one-time early-delete fee can apply when objects leave early).
+  S3 cold-data tiering  AN UPPER BOUND, not an estimate (owner decision 2026-12-14). Standard storage (0.023 per GB-month) against Standard-IA (0.0125): the
+                        ceiling is the whole storage line moved to IA at the region's own rate ratio. How often the data is read is not on a bill, so
+                        the figure assumes the most favourable fact (all of it infrequently accessed); retrieval (0.01 per GB), the 128 KB minimum
+                        object size and the 30-day minimum duration can make IA dearer for data that is read. Customer-confirmed
+                        (s3_data_infrequently_accessed), reported on its own "upper bound" line, never in the headline or the "plus if you confirm" line.
   NAT gateway idle      a NAT gateway (CUR resource id) whose hours are billed while the bytes it processed are at most 1 GB: the hourly charge is
                         the saving. It may be a deliberate standby for another zone: confirm the routes first. Per gateway needs CUR input.
   Lambda on Arm         https://aws.amazon.com/lambda/pricing/ ; the duration rate (on-demand and provisioned concurrency) is read per region from the
@@ -64,6 +69,11 @@ def _valkey_cut(catalog, itype: str, region: str) -> tuple[Decimal, str]:
     return VALKEY_DISCOUNT, "the pricing page's node-based figure"
 
 
+# S3 Standard storage lines, from a usage type or from console / flat wording ("... / month of storage used", "GB-Mo of Storage in Standard")
+_S3_STD = re.compile(r"TimedStorage-ByteHrs(?!-)|first \d+ TB / month of storage used|next \d+ TB / month of storage used|over \d+ TB|"
+                     r"storage used / month over|of Storage in Standard(?!-)", re.I)
+_S3_NOT_STD = re.compile(r"Infrequent|Glacier|Intelligent|Reduced|One Zone|Express|Instant|Archive|RRS|SIA|ZIA|GIR|GDA|INT-|Tag|Inventory|Retriev|"
+                         r"EarlyDelete|Request|Replication|Egress|Select|Monitoring|Analytics|small objects", re.I)
 NAT_IDLE_GB = D(1)                                # at most this many GB processed in the whole period counts as no traffic
 _NAT = re.compile(r"^NatGateway-(Hours|Bytes)$")
 _S3_LINE = re.compile(r"^(TimedStorage-SIA-ByteHrs|TimedStorage-GIR-ByteHrs|Retrieval-SIA|Retrieval-GIR)$")
@@ -98,6 +108,9 @@ LEVERS = {l.id: l for l in (
           "lever.extended_support", derive_effort(EffortAttrs(rollback="none_for_live")), confirm_key="engine_upgrade_ok"),
     Lever("cache_engine_switch", "Switch the Redis OSS engine to Valkey", LeverKind.CUSTOMER_CONFIRMATION,
           "lever.cache_engine_switch", derive_effort(EffortAttrs(interruption="failover_seconds")), confirm_key="engine_compat_ok"),
+    Lever("s3_cold_tiering", "Move cold Standard data to Standard-IA (a ceiling: assumes all of it is infrequently accessed)",
+          LeverKind.CUSTOMER_CONFIRMATION, "lever.s3_cold_tiering", derive_effort(EffortAttrs(data_copy=True)),
+          confirm_key="s3_data_infrequently_accessed", upper_bound=True),
     Lever("s3_rrs_to_standard", "Move Reduced Redundancy objects to Standard", LeverKind.BILL_EVIDENCE, "lever.s3_rrs_to_standard",
           derive_effort(EffortAttrs(data_copy=True))),
     Lever("s3_ia_retrieval_heavy", "Move this bucket's infrequent-access data back to Standard", LeverKind.BILL_EVIDENCE,
@@ -158,6 +171,10 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
                     out.append(f)
             elif sm and l.resource_id:
                 s3_buckets.setdefault(l.resource_id, []).append((row_id, sm.group(1), cost, sum((x.quantity for x in g), D(0)), _region(l)))
+            elif _S3_STD.search(probe) and not _S3_NOT_STD.search(probe):
+                f = _cold_finding(row_id, g, _region(l), catalog, currency)
+                if f is not None:
+                    out.append(f)
             continue
         if _IDLE.search(probe):
             out.append(Finding("idle_public_address", row_id, f"line:{row_id}", Money(cost, currency),
@@ -379,3 +396,20 @@ def _s3_bucket_finding(rid: str, items: list, catalog, currency: str) -> Finding
                    evidence=f"bucket {rid.rsplit(':', 1)[-1]}",
                    caveats=("Request prices, minimum-duration and 128 KB minimum-size charges are not modelled",
                             "Objects leaving the class early can incur a one-time early-delete fee"))
+
+
+def _cold_finding(row_id: str, g: list, region: str, catalog, currency: str) -> Finding | None:
+    """The CEILING for moving a Standard storage line to Standard-IA: the line's cost times the region's own (1 - IA / Standard) rate ratio."""
+    if catalog is None:
+        return None
+    std, ia = catalog.get("s3_storage/standard", region), catalog.get("s3_storage/sia", region)
+    if std is None or ia is None or ia.meters[0].rate.amount >= std.meters[0].rate.amount:
+        return None
+    cut = D(1) - ia.meters[0].rate.amount / std.meters[0].rate.amount
+    base = _base(g)
+    return Finding("s3_cold_tiering", row_id, f"line:{row_id}", Money(base * cut, currency),
+                   f"UPPER BOUND: if all of this storage were infrequently accessed, Standard-IA would cost {cut:.0%} less per GB-month here "
+                   f"({ia.meters[0].rate.amount} against {std.meters[0].rate.amount}); how often it is read is not on a bill",
+                   evidence="line is S3 Standard storage",
+                   caveats=("A ceiling, not an estimate: retrieval (0.01 per GB), the 128 KB minimum object size and the 30-day minimum duration can make "
+                            "Standard-IA dearer for data that is read", "Intelligent-Tiering moves data automatically with no retrieval fee, for a per-object monitoring fee"))

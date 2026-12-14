@@ -139,5 +139,54 @@ class NatGateway(Base):
         self.assertEqual(rep.headline_low.amount, 0)
 
 
+class ColdTiering(Base):
+    """Owner decision 2026-12-14: cold-data tiering is an UPPER BOUND, customer-confirmed, on its own line, never the headline."""
+    def std(self, cost="23.00", gb="1000", region="US East (N. Virginia)", ut="TimedStorage-ByteHrs",
+            desc="$0.023 per GB - first 50 TB / month of storage used"):
+        return ["Amazon Simple Storage Service", region, ut, desc, gb, cost]
+
+    def test_standard_storage_gets_a_ceiling_on_its_own_line_and_never_the_headline(self):
+        rep = self.flat([self.std()])
+        r = self.by(rep)["F01"]
+        want = (D("23.00") * (1 - self.rate("s3_storage/sia") / self.rate("s3_storage/standard"))).quantize(D("0.01"))      # 23.00 x (1 - 0.0125 / 0.023)
+        self.assertEqual((r.status, r.lever, r.upper_bound, r.confirm_key), ("gated", "s3_cold_tiering", True, "s3_data_infrequently_accessed"))
+        self.assertEqual(r.potential_saving.amount.quantize(D("0.01")), want)
+        self.assertEqual((rep.headline_low.amount, rep.potential.amount, rep.potential_upper.amount.quantize(D("0.01"))), (0, 0, want))
+        self.assertIn("UPPER BOUND", r.provenance)
+
+    def test_the_assertion_moves_it_to_the_confirmed_upper_line_not_to_the_confirmed_subtotal(self):
+        from core.assertions.store import Assertion
+        f = self.tmp / "asserted.csv"
+        f.write_text(HDR + ",".join(f'"{c}"' for c in self.std()) + "\n")
+        rep = pipeline.run(f, self.cat, self.anchors, assertions=[Assertion("s3_data_infrequently_accessed", True, "all")], scope={})
+        self.assertEqual((rep.headline_low.amount, rep.confirmed.amount, rep.potential_upper.amount), (0, 0, 0))
+        self.assertGreater(rep.confirmed_upper.amount, 0)
+
+    def test_text_and_html_say_upper_bound(self):
+        from core.report import report as rpt
+        rep = self.flat([self.std()])
+        self.assertIn("UPPER BOUND", rpt.render_text(rep))
+        self.assertIn("a ceiling", rpt.render_html(rep))
+
+    def test_only_standard_storage_is_a_candidate(self):
+        for ut, desc in (("TimedStorage-SIA-ByteHrs", "$0.0125 per GB-Month of storage used in Standard-Infrequent Access"),
+                         ("TimedStorage-GIR-ByteHrs", "$0.004 per GB-Month of storage used in Glacier Instant Retrieval"),
+                         ("TimedStorage-RRS-ByteHrs", "$0.024 per GB - first 1 TB / month of storage used - Reduced Redundancy Storage"),
+                         ("TagStorage-TagHrs", "$0.01 per 10,000 tags per month"),
+                         ("Requests-Tier1", "$0.005 per 1,000 PUT, COPY, POST, or LIST requests")):
+            self.assertEqual(self.by(self.flat([self.std(ut=ut, desc=desc)]))["F01"].lever == "s3_cold_tiering", False, ut)
+
+    def test_console_and_label_wording_is_recognised_and_a_region_without_rates_is_not_claimed(self):
+        self.assertEqual(self.by(self.flat([["Amazon Simple Storage Service", "Asia Pacific (Mumbai)", "APS3-TimedStorage-ByteHrs",
+                                             "GB-Mo of Storage in Standard", "1000", "25.00"]]))["F01"].lever, "s3_cold_tiering")
+        self.assertEqual(self.by(self.flat([["Amazon Simple Storage Service", "Asia Pacific (Tokyo)", "APN1-TimedStorage-ByteHrs",
+                                             "GB-Mo of Storage in Standard", "1000", "25.00"]]))["F01"].lever, "")          # no Tokyo rates in this snapshot
+
+    def test_per_bucket_cur_lines_each_get_a_ceiling(self):
+        rep = self.cur([cur_line(1, "TimedStorage-ByteHrs", B1, 1000, "23.00"), cur_line(2, "TimedStorage-ByteHrs", B2, 2000, "46.00")])
+        self.assertEqual({r.lever for r in rep.rows}, {"s3_cold_tiering"})
+        self.assertEqual(rep.potential_upper.amount.quantize(D("0.01")), D("31.50"))                                   # 69.00 x (1 - 0.0125 / 0.023)
+
+
 if __name__ == "__main__":
     unittest.main()

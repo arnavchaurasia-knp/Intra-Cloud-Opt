@@ -35,6 +35,7 @@ class ReportRow:
     confirm_key: str = ""                 # the assertion that unlocks `potential_saving`
     confirm_scope: tuple = ("all", "*")   # (scope kind, scope id) the assertion would apply to, narrowest that identifies this row
     lever: str = ""                       # lever id when the row is a lever finding rather than an option sweep
+    upper_bound: bool = False             # the potential / confirmed saving is a ceiling, not an estimate: summed apart from the others
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ class Report:
     assumptions_used: tuple[AssumptionUse, ...] = ()
     run_status: str = "complete"          # complete | partial (unpriced spend above the partial bar)
     unpriced_share: Decimal | None = None
+    confirmed_upper: Money | None = None  # ceiling figures whose assertion is already made (own line; never added to `confirmed`)
+    potential_upper: Money | None = None  # ceiling figures that appear only if the customer confirms (own line; never added to `potential`)
 
 
 STANDING_NOTES = (
@@ -75,12 +78,12 @@ def build(rows: list[ReportRow], input_total: Money, snapshot_id: str, priced_as
     for r in rows:
         if r.status == "optimized" and r.saving_low is not None:
             lo, hi = lo + r.saving_low, hi + (r.saving_high or r.saving_low)
-    conf = pot = Money.zero(cur)
+    conf = pot = conf_up = pot_up = Money.zero(cur)
     for r in rows:
         if r.confirmed_saving is not None:
-            conf = conf + r.confirmed_saving
+            conf, conf_up = (conf, conf_up + r.confirmed_saving) if r.upper_bound else (conf + r.confirmed_saving, conf_up)
         if r.potential_saving is not None:
-            pot = pot + r.potential_saving
+            pot, pot_up = (pot, pot_up + r.potential_saving) if r.upper_bound else (pot + r.potential_saving, pot_up)
     gross = sum((r.amount.amount for r in rows if r.amount.amount > 0), Decimal(0))
     share = lo.amount / input_total.amount if input_total.amount > 0 else None      # of what the customer is billed (the reconciled total)
     sc = scope or {}
@@ -92,7 +95,7 @@ def build(rows: list[ReportRow], input_total: Money, snapshot_id: str, priced_as
                            and ushare > Decimal(sc["partial_unpriced_share"])) else "complete"
     used = summarize(((r.assumptions, r.amount.amount) for r in rows if r.assumptions), registry or {}) if registry is not None else ()
     return Report(tuple(rows), cov, lo, hi, snapshot_id, priced_as_of, STANDING_NOTES + notes, conf, pot, share,
-                  None if (bar is None or share is None) else share >= bar, bar, used, status, ushare)
+                  None if (bar is None or share is None) else share >= bar, bar, used, status, ushare, conf_up, pot_up)
 
 
 def _m(x: Money | None) -> str:
@@ -106,9 +109,9 @@ def _sav(r: ReportRow) -> tuple[str, str]:
         lo, hi = _m(r.saving_low), _m(r.saving_high or r.saving_low)
         parts.append(lo if lo == hi else f"{lo}-{hi}")
     if r.confirmed_saving is not None and r.confirmed_saving.amount:
-        parts.append(f"+{_m(r.confirmed_saving)} confirmed")
+        parts.append(f"+{'up to ' if r.upper_bound else ''}{_m(r.confirmed_saving)} confirmed")
     if r.potential_saving is not None and r.potential_saving.amount:
-        parts.append(f"+{_m(r.potential_saving)} if you confirm {r.confirm_key}")
+        parts.append(f"+{'up to ' if r.upper_bound else ''}{_m(r.potential_saving)} if you confirm {r.confirm_key}")
     return " ".join(parts), ""
 
 
@@ -143,6 +146,10 @@ def render_text(rep: Report) -> str:
         out.append(f"Customer-confirmed saving (separate subtotal, assertion already made): {_m(rep.confirmed)}")
     if rep.potential is not None and rep.potential.amount:
         out.append(f"Plus if you confirm (not in the headline): {_m(rep.potential)}")
+    if rep.confirmed_upper is not None and rep.confirmed_upper.amount:
+        out.append(f"Customer-confirmed, UPPER BOUND (assumes the most favourable facts; not an estimate): up to {_m(rep.confirmed_upper)}")
+    if rep.potential_upper is not None and rep.potential_upper.amount:
+        out.append(f"UPPER BOUND if you confirm (a ceiling, not an estimate; not in the headline): up to {_m(rep.potential_upper)}")
     if rep.run_status != "complete":
         out.append(f"RUN IS {rep.run_status.upper()}: {rep.unpriced_share:.1%} of spend could not be priced.")
     if rep.assumptions_used:
@@ -164,6 +171,10 @@ def _extra_cards(rep: Report) -> str:
         out.append(f'<p class="card"><span>Customer-confirmed (separate)</span><br><b>{_m(rep.confirmed)}</b></p>')
     if rep.potential is not None and rep.potential.amount:
         out.append(f'<p class="card"><span>Plus if you confirm</span><br><b>{_m(rep.potential)}</b></p>')
+    if rep.confirmed_upper is not None and rep.confirmed_upper.amount:
+        out.append(f'<p class="card"><span>Confirmed, upper bound (a ceiling)</span><br><b>up to {_m(rep.confirmed_upper)}</b></p>')
+    if rep.potential_upper is not None and rep.potential_upper.amount:
+        out.append(f'<p class="card"><span>Upper bound if you confirm (a ceiling, not an estimate)</span><br><b>up to {_m(rep.potential_upper)}</b></p>')
     if rep.run_status != "complete":
         out.append(f'<p class="card"><b>Run is {rep.run_status}: {rep.unpriced_share:.1%} of spend could not be priced</b></p>')
     return "".join(out)

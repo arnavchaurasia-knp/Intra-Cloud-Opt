@@ -4,6 +4,7 @@
     {"id": "lever.idle_public_address", "label": "Idle public IPv4 addresses", "compute": true, "display": true},
     {"id": "lever.extended_support", "label": "Extended Support surcharges (deprecated engine or cluster versions)", "compute": true, "display": true},
     {"id": "lever.cache_engine_switch", "label": "Cache engine switch to the cheaper open-source engine", "compute": true, "display": true},
+    {"id": "lever.s3_cold_tiering", "label": "S3 Standard storage that could move to Standard-IA if it is infrequently accessed (an upper bound)", "compute": true, "display": true},
     {"id": "lever.s3_rrs_to_standard", "label": "S3 Reduced Redundancy Storage (deprecated) priced above Standard", "compute": true, "display": true},
     {"id": "lever.s3_ia_retrieval_heavy", "label": "S3 infrequent-access data that is retrieved so often Standard is cheaper", "compute": true, "display": true},
     {"id": "lever.nat_gateway_idle", "label": "NAT gateways that processed no traffic", "compute": true, "display": true},
