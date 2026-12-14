@@ -3,7 +3,10 @@
     .venv/bin/python scripts/run_bills_to_xlsx.py BILLS_DIR OUT.xlsx [--db SNAP.duckdb] [--managed-db SNAP.duckdb]
                                                                       [--assertions FILE] [--parameters FILE]
 
-Sheets: Summary (one row per file), Skipped (files the router stopped, with its reason), then one sheet per run bill
+Per-bill outputs in several formats, as in cur-web (export_report.py xlsx/csv/json, render_report.py md/html):
+OUT_DIR/<bill>/report.{html,md,csv,json,xlsx}, written from the same Report object (default OUT_DIR = OUT.xlsx minus suffix + "_reports").
+
+Combined workbook sheets: Summary (one row per file), Skipped (files the router stopped, with its reason), then one sheet per run bill
 (every report row), plus Assumptions and Notes. Every number is read from the Report object the pipeline returns;
 nothing is recomputed or typed by hand. Identical files (same SHA-256) are run once. Customer data: write OUT.xlsx
 outside the repo.
@@ -69,12 +72,68 @@ def table(ws, header, rows, widths=None):
     ws.auto_filter.ref = ws.dimensions
 
 
+ROW_HEAD = ["Row", "Item", "Status", "Bucket", "Current cost", "Recommended", "Saving (headline low)", "Saving (headline high)",
+            "Confirmed saving", "If-you-confirm saving", "Upper bound?", "Confirm key", "New cost (headline low)",
+            "Confidence", "Effort", "Reason / passthrough", "Gated note", "Options", "Caveats", "Assumptions", "Provenance"]
+
+
+def row_values(r):
+    return [r.row_id, r.label, r.status, r.bucket.value, num(r.amount), r.recommended,
+            num(r.saving_low) if r.status == "optimized" else None, num(r.saving_high) if r.status == "optimized" else None,
+            num(r.confirmed_saving), num(r.potential_saving), "yes" if r.upper_bound else "", r.confirm_key,
+            (float(r.amount.amount - r.saving_low.amount) if r.status == "optimized" and r.saving_low is not None else None),
+            r.confidence, r.effort, r.reason, r.gated_note, "\n".join(map(str, r.alternatives)), "\n".join(map(str, r.caveats)),
+            ", ".join(map(str, r.assumptions)), r.provenance]
+
+
+def _json_default(o):
+    import dataclasses, enum
+    if hasattr(o, "amount") and hasattr(o, "currency"):
+        return {"amount": str(o.amount), "currency": o.currency}
+    if isinstance(o, Decimal):
+        return str(o)
+    if isinstance(o, enum.Enum):
+        return o.value
+    if dataclasses.is_dataclass(o):
+        return dataclasses.asdict(o)
+    return str(o)
+
+
+def write_formats(rep, folder: Path, title: str, fmts: set) -> None:
+    """The same Report in html, md, csv, json and xlsx. Nothing is recomputed."""
+    import csv, json
+    from core.report import report as rpt
+    folder.mkdir(parents=True, exist_ok=True)
+    if "html" in fmts:
+        (folder / "report.html").write_text(rpt.render_html(rep, title), encoding="utf-8")
+    if "md" in fmts:
+        (folder / "report.md").write_text(rpt.render_text(rep), encoding="utf-8")
+    if "csv" in fmts:
+        with open(folder / "report.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(ROW_HEAD); w.writerows(row_values(r) for r in rep.rows)
+    if "json" in fmts:
+        (folder / "report.json").write_text(json.dumps(rep, default=_json_default, indent=2), encoding="utf-8")
+    if "xlsx" in fmts:
+        wb = Workbook(); w = wb.active; w.title = "Rows"
+        table(w, ROW_HEAD, [row_values(r) for r in rep.rows], {"Item": 48, "Provenance": 60})
+        t = wb.create_sheet("Totals")
+        for k, v in [("Bill total", num(rep.coverage.input_total)), ("Headline low", num(rep.headline_low)),
+                     ("Headline high", num(rep.headline_high)), ("Customer-confirmed", num(rep.confirmed)),
+                     ("If you confirm", num(rep.potential)), ("Run status", rep.run_status),
+                     ("Snapshot", rep.snapshot_id), ("Priced as of", rep.priced_as_of)]:
+            t.append([k, v])
+        t.column_dimensions["A"].width = 24
+        wb.save(folder / "report.xlsx")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bills_dir"); ap.add_argument("out")
     ap.add_argument("--db", default=str(next(iter(sorted(SNAP.glob("aws-2*.duckdb"))), "")))
     ap.add_argument("--managed-db", default=str(next(iter(sorted(SNAP.glob("aws-managed-*.duckdb"))), "")) or None)
     ap.add_argument("--assertions"); ap.add_argument("--parameters")
+    ap.add_argument("--out-dir", help="folder for the per-bill html/md/csv/json/xlsx files")
+    ap.add_argument("--formats", default="html,md,csv,json,xlsx")
     a = ap.parse_args(argv)
 
     cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
@@ -113,6 +172,12 @@ def main(argv=None) -> int:
             continue
         bills.append((rel, route_txt, rep))
 
+    out_dir = Path(a.out_dir) if a.out_dir else Path(a.out).with_suffix("").parent / (Path(a.out).stem + "_reports")
+    fmts = {f.strip() for f in a.formats.split(",") if f.strip()}
+    used_dirs: set = set()
+    for rel, route_txt, rep in bills:
+        write_formats(rep, out_dir / sheet_name(Path(rel).stem, used_dirs), Path(rel).stem, fmts)
+
     wb = Workbook()
     ws = wb.active; ws.title = "Summary"
     used = {"summary", "skipped", "assumptions", "notes"}
@@ -134,15 +199,7 @@ def main(argv=None) -> int:
                         pct(rep.unpriced_share), pct(rep.coverage.classified_share), pct(rep.coverage.actionable_share),
                         len(rows), n_opt, n_ok, n_pt, n_gt, rep.snapshot_id, rep.priced_as_of])
         w = wb.create_sheet(sn)
-        table(w, ["Row", "Item", "Status", "Bucket", "Current cost", "Recommended", "Saving (headline low)", "Saving (headline high)",
-                  "Confirmed saving", "If-you-confirm saving", "Upper bound?", "Confirm key", "New cost (headline low)",
-                  "Confidence", "Effort", "Reason / passthrough", "Gated note", "Options", "Caveats", "Assumptions", "Provenance"],
-              [[r.row_id, r.label, r.status, r.bucket.value, num(r.amount), r.recommended,
-                num(r.saving_low) if r.status == "optimized" else None, num(r.saving_high) if r.status == "optimized" else None,
-                num(r.confirmed_saving), num(r.potential_saving), "yes" if r.upper_bound else "", r.confirm_key,
-                (float(r.amount.amount - r.saving_low.amount) if r.status == "optimized" and r.saving_low is not None else None),
-                r.confidence, r.effort, r.reason, r.gated_note, "\n".join(map(str, r.alternatives)), "\n".join(map(str, r.caveats)),
-                ", ".join(map(str, r.assumptions)), r.provenance] for r in rows],
+        table(w, ROW_HEAD, [row_values(r) for r in rows],
               {"Item": 48, "Recommended": 30, "Provenance": 60, "Options": 50, "Caveats": 50, "Reason / passthrough": 36})
         for u in rep.assumptions_used:
             x = u.assumption
