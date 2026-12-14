@@ -189,7 +189,7 @@ def _run_gate(profile: ClassProfile, gate: Gate, usage: ResourceUsage, src_caps:
     return Rejected(tgt.offer_ref, gate.dim, "target below source and cannot be topped up", RejectKind.FAILED), None
 
 
-def _lineage_gate(profile: ClassProfile, src_caps: dict, tgt: Offer, checks: list) -> Rejected | None:
+def _lineage_gate(profile: ClassProfile, src_caps: dict, tgt: Offer, checks: list, usage: ResourceUsage | None = None) -> Rejected | None:
     """No step down within a lineage. Lineage and its ordering are adapter facts; core never reads a name."""
     if profile.lineage is None:
         return None
@@ -201,12 +201,18 @@ def _lineage_gate(profile: ClassProfile, src_caps: dict, tgt: Offer, checks: lis
     if s_id != t_id:
         # different lineages are not ordered by generation; the target must not fall below the source on the profile's
         # cross-lineage dimensions (per-core era, frequency class), both adapter facts. An unknown value rejects (gated potential).
-        for dim, code in profile.cross_lineage:
+        held = usage.assertions if usage is not None else frozenset()
+        for dim, code, key in profile.cross_lineage:
             s_v, t_v = src_caps.get(dim), tgt.caps.get(dim)
             if s_v is None or t_v is None:
                 return Rejected(tgt.offer_ref, dim, "ERA_UNKNOWN", RejectKind.UNKNOWN)
             if not _cmp(dim, Op.GE, s_v, t_v):
-                return Rejected(tgt.offer_ref, dim, code, RejectKind.FAILED)
+                if key is None:
+                    return Rejected(tgt.offer_ref, dim, code, RejectKind.FAILED)
+                if key not in held:
+                    return Rejected(tgt.offer_ref, dim, f"{code}: needs the customer assertion {key!r}", RejectKind.NEEDS_ASSERTION)
+                checks.append(Check(dim, "lifted", s_v, t_v))
+                continue
             checks.append(Check(dim, "pass", s_v, t_v))
         checks.append(Check(id_dim, "pass", s_id, t_id))
         return None
@@ -277,7 +283,9 @@ def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: 
     for gate in [g for g in profile.gates if g.dim not in profile.execution_dims]:
         if not run(gate):
             return final()
-    lin = _lineage_gate(profile, src_caps, tgt, checks)
+    lin = _lineage_gate(profile, src_caps, tgt, checks, usage)
+    if any(c.result == "lifted" and c.dim in {d for d, _, _ in profile.cross_lineage} for c in checks):
+        caps.append("needs-review")                       # a customer-accepted per-core downgrade is never better than needs-review
     if lin is not None:
         fails.append(lin)
         if lin.kind is RejectKind.FAILED:

@@ -132,7 +132,7 @@ class Aurora(Base):
         line = [RDS, USE1, "Multi-AZClusterUsage:db.m5d.xlarge",
                 "$x per RDS db.m5d.xlarge Multi-AZ (two readable standbys) instance hour (or partial hour) running PostgreSQL", "730",
                 str((self.rate(ref) * 730).quantize(D("0.0001")))]
-        rep = self.bill([line], [Assertion("isa_compatible", True, "all")])
+        rep = self.bill([line], [Assertion("engine_supports_target_class", True, "all")])
         r = {x.row_id: x for x in rep.rows}["F01"]
         self.assertEqual(r.recommended, "db.m6gd.xlarge")
         want = self.rate(ref) - self.rate("db.m6gd.xlarge/postgresql/none/multi_az_cluster/none")
@@ -189,11 +189,11 @@ class Rows(Base):
         r = self.row(self.db())
         self.assertEqual(r.status, "already_optimal")              # the Intel twin costs the same
         self.assertGreater(r.potential_saving.amount, 0)
-        self.assertEqual(r.confirm_key, "isa_compatible")
+        self.assertEqual(r.confirm_key, "engine_supports_target_class")
         self.assertIn("A-ENGINE", r.assumptions)
 
     def test_asserted_arm_move_is_a_confirmed_subtotal_with_medium_effort_and_the_version_caveat(self):
-        rep = self.bill([self.db()], [Assertion("isa_compatible", True, "all")])
+        rep = self.bill([self.db()], [Assertion("engine_supports_target_class", True, "all")])
         r = {x.row_id: x for x in rep.rows}["F01"]
         self.assertEqual((r.status, r.recommended, r.effort), ("gated", "db.m6g.xlarge", "medium"))
         self.assertEqual(rep.headline_low.amount, 0)
@@ -203,7 +203,7 @@ class Rows(Base):
         self.assertEqual(rep.confirmed.amount.quantize(D("0.01")), (want * 730).quantize(D("0.01")))
 
     def test_deployment_and_engine_never_change(self):
-        rep = self.bill([self.db(az="Multi-AZ")], [Assertion("isa_compatible", True, "all")])
+        rep = self.bill([self.db(az="Multi-AZ")], [Assertion("engine_supports_target_class", True, "all")])
         self.assertEqual({x.row_id: x for x in rep.rows}["F01"].recommended, "db.m6g.xlarge")      # the Multi-AZ price of the target
         want = self.rate("db.m5.xlarge/postgresql/none/multi_az/none") - self.rate("db.m6g.xlarge/postgresql/none/multi_az/none")
         self.assertEqual(rep.confirmed.amount.quantize(D("0.01")), (want * 730).quantize(D("0.01")))
@@ -217,7 +217,7 @@ class Rows(Base):
         self.assertIsNone(r.saving_low)                             # no CPU-credit evidence on a managed line: no upgrade offered
 
     def test_a_covered_line_stays_out_of_the_headline(self):
-        rep = self.bill([self.db(factor="0.6")], [Assertion("isa_compatible", True, "all")])
+        rep = self.bill([self.db(factor="0.6")], [Assertion("engine_supports_target_class", True, "all")])
         r = {x.row_id: x for x in rep.rows}["F01"]
         self.assertEqual((r.status, r.reason), ("passthrough", "likely_covered(A-PURCHASE)"))
         self.assertEqual((rep.headline_low.amount, rep.confirmed.amount), (0, 0))
@@ -229,7 +229,7 @@ class Rows(Base):
     def test_search_node_arm_twin(self):
         cost = str((self.rate("r5.xlarge.search") * 730).quantize(D("0.0001")))
         rep = self.bill([[ES, USE1, "", "$0.372 per r5.xlarge.search instance hour (or partial hour) - USE1", "730", cost]],
-                        [Assertion("isa_compatible", True, "all")])
+                        [Assertion("engine_supports_target_class", True, "all")])
         self.assertEqual({x.row_id: x for x in rep.rows}["F01"].recommended, "r6g.xlarge.search")
         self.assertGreater(rep.confirmed.amount, 0)
 

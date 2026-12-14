@@ -18,12 +18,24 @@ def rej(res, name):
 
 
 class CrossLineage(unittest.TestCase):
-    def test_a_cheaper_target_of_an_older_era_is_rejected_not_ranked(self):
+    def test_a_cheaper_target_of_an_older_era_waits_for_the_customer_and_is_not_ranked(self):
         r = run("boulder")
         x = rej(r, "ash")
-        self.assertEqual((x.gate, x.reason, x.kind), ("era.rank", "ERA_DOWNGRADE", RejectKind.FAILED))
+        self.assertEqual((x.gate, x.reason.split(":")[0], x.kind), ("era.rank", "ERA_DOWNGRADE", RejectKind.NEEDS_ASSERTION))
+        self.assertIn("per_core_speed_lower_ok", x.reason)
         self.assertNotIn("ash", {c.offer_ref for c in r.ranked})
-        self.assertIsNone(x.potential)                                 # a final failure shows no potential saving
+        self.assertGreater(x.potential_saving.amount, 0)               # shown as a gated potential, never counted
+
+    def test_the_customers_assertion_lifts_the_downgrade_at_needs_review(self):
+        r = sweep(vm_usage("boulder", assertions={"per_core_speed_lower_ok"}), CAT, AV)
+        c = next(c for c in r.ranked if c.offer_ref == "ash")
+        self.assertEqual(c.confidence, "needs-review")
+        self.assertIn(("era.rank", "lifted"), {(k.dim, k.result) for k in c.checks})
+
+    def test_an_unknown_era_is_not_liftable(self):
+        r = sweep(vm_usage("boulder", assertions={"per_core_speed_lower_ok"}), CAT, AV)
+        self.assertNotIn("mist", {c.offer_ref for c in r.ranked})
+        self.assertEqual(rej(r, "mist").reason, "ERA_UNKNOWN")
 
     def test_an_equal_or_newer_era_in_another_lineage_passes_with_the_checks_recorded(self):
         c = next(c for c in run("boulder").ranked if c.offer_ref == "pebble")
@@ -41,8 +53,10 @@ class CrossLineage(unittest.TestCase):
         r = run("zephyr")
         for name in ("pebble", "cobble", "boulder"):
             x = rej(r, name)
-            self.assertEqual((x.gate, x.reason, x.kind), ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE", RejectKind.FAILED), name)
+            self.assertEqual((x.gate, x.reason.split(":")[0], x.kind), ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE", RejectKind.NEEDS_ASSERTION), name)
         self.assertEqual(r.ranked, ())
+        lifted = sweep(vm_usage("zephyr", assertions={"per_core_speed_lower_ok"}), CAT, AV)
+        self.assertTrue(lifted.ranked)                                  # the customer accepted a lower clock class
 
     def test_a_standard_source_may_move_up_to_high_frequency(self):
         self.assertNotIn("zephyr", {x.offer_ref for x in run("boulder").rejected})   # valid (dearer, so not ranked); never rejected for frequency

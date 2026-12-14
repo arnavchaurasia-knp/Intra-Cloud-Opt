@@ -158,7 +158,7 @@ class Sweep(Base):
         from core.sweep.sweep import _lineage_gate
         o = Offer("t", "compute.vm", REGION, {}, provider.vm_caps(tgt), ())
         rej = _lineage_gate(vm_profile("strict"), provider.vm_caps(src), o, [])
-        return None if rej is None else (rej.gate, rej.reason)
+        return None if rej is None else (rej.gate, rej.reason.split(":")[0])
 
     def test_cross_lineage_floor_follows_research_note_l1_table(self):
         for src, tgt, verdict in (
@@ -177,6 +177,20 @@ class Sweep(Base):
 
     def test_an_uncurated_family_rejects_cross_lineage_but_not_within_its_own_lineage(self):
         self.assertEqual(self.lineage_verdict("m5.xlarge", "not-a-family.xlarge"), ("lineage.id", "lineage unknown on source or target"))
+
+    def test_t3_to_t3a_is_never_a_headline_saving_but_the_customer_can_confirm_it(self):
+        """Owner decision 2026-12-14: no needs-review exception; the saving is the customer's to confirm (same treatment as Arm)."""
+        from core.assertions.store import Assertion
+        f = self.tmp / "t3.csv"
+        f.write_text(HDR + ",".join(f'"{c}"' for c in self.box("t3.medium", 720)) + "\n")
+        plain = pipeline.run(f, self.cat, self.anchors, scope={})
+        self.assertEqual(plain.headline_low.amount, 0)
+        asserted = pipeline.run(f, self.cat, self.anchors, assertions=[Assertion("per_core_speed_lower_ok", True, "all")], scope={})
+        row = {x.row_id: x for x in asserted.rows}["F01"]
+        self.assertEqual(asserted.headline_low.amount, 0)               # never in the headline
+        self.assertGreater(asserted.confirmed.amount, 0)
+        self.assertTrue(any("LOWER_PER_CORE_SPEED" in c for c in row.caveats) or "t3a" in row.provenance)
+        self.assertIn("per_core_speed_lower_ok", plain.rows[0].gated_note)        # shown as a gated potential until confirmed
 
     def test_every_cross_vendor_move_carries_the_no_published_parity_caveat(self):
         self.assertTrue(any("CROSS_VENDOR_PERF_NOT_PUBLISHED" in c for c in compute.caveats(

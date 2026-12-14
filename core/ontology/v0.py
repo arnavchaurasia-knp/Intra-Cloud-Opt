@@ -73,8 +73,10 @@ class ClassProfile:
     upgrade_evidence: tuple[tuple[str, str], ...]   # (dim, signal): moving UP on dim needs this bill-visible signal
     confidence_base: str
     # A target in a DIFFERENT lineage is not ordered by generation (lineages are not comparable), so it must instead not fall below
-    # the source on each of these adapter-curated dimensions: (dimension id, reject code). An unknown value on either side rejects.
-    cross_lineage: tuple[tuple[str, str], ...] = ()
+    # the source on each of these adapter-curated dimensions: (dimension id, reject code, assertion key or None). An unknown value on
+    # either side rejects and nothing lifts it. A downgrade is not final when an assertion key is named: the customer may accept it
+    # (it then needs-review and is counted apart from the headline, like any assertion-lifted gate); without it, a gated potential.
+    cross_lineage: tuple[tuple[str, str, str | None], ...] = ()
 
 
 DIMENSIONS: dict[str, Dimension] = {d.id: d for d in (
@@ -132,7 +134,8 @@ def vm_profile(equivalence: str) -> ClassProfile:
         # a burstable source moves to an always-on target only when the bill itself shows the sustained use
         upgrade_evidence=(("cpu.sustained_fraction", "sustained_use_evidence"),),
         confidence_base="safe",
-        cross_lineage=(("era.rank", "ERA_DOWNGRADE"), ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE")),
+        cross_lineage=(("era.rank", "ERA_DOWNGRADE", "per_core_speed_lower_ok"),
+                       ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE", "per_core_speed_lower_ok")),
     )
 
 
@@ -162,7 +165,10 @@ def managed_profile(service_class: str, variant_dims: tuple[str, ...], equivalen
     """A provider-managed instance: the same capability gates as a virtual machine, but the provider owns the image and the
     drivers (no image change) and the customer rebuilds nothing, so a hardware-architecture move is a managed change (medium)."""
     vm = vm_profile(equivalence)
-    plain = tuple(Gate(g.dim, g.op, g.on_unknown) if g.bundle else g for g in vm.gates)   # a managed node has no disk to re-add
+    # a managed node has no disk to re-add; and its hardware-architecture gate is lifted by an ENGINE-VERSION assertion (a database or cache
+    # class exists for an engine only from some version, and a bill never shows the version), not by "the binaries are compatible"
+    plain = tuple(Gate(g.dim, g.op, g.on_unknown, liftable_by="engine_supports_target_class") if g.dim in vm.execution_dims
+                  else Gate(g.dim, g.op, g.on_unknown) if g.bundle else g for g in vm.gates)
     return replace(vm, service_class=service_class, variant_dims=variant_dims, gates=plain, base_interruption="failover_seconds",
                    image_change_dims=(), rebuild_dims=())
 

@@ -69,6 +69,10 @@ def caveats(src: dict, tgt: dict) -> list[str]:
                 "ISV_PER_CORE_LICENSING: rare vendor-keyed per-core licensing is not visible on a bill"]
     if src.get("lineage.id") != tgt.get("lineage.id") and src.get("cpu.isa") == tgt.get("cpu.isa"):
         out.append("CROSS_VENDOR_PERF_NOT_PUBLISHED: a rank floor only; no provider benchmark says the two are equal per core")
+    if None not in (src.get("era.rank"), tgt.get("era.rank")) and tgt["era.rank"] < src["era.rank"] or \
+            (src.get("cpu.freq_class") == "high" and tgt.get("cpu.freq_class") == "standard"):
+        out.append("LOWER_PER_CORE_SPEED: the target is an older or lower-clocked core than the source; AWS publishes no parity claim, "
+                   "so measure the workload (it can be slower while bursting)")
     if src.get("cpu.isa") != tgt.get("cpu.isa"):
         out.append("ARCH_CHANGE: binaries and images must be rebuilt for " + str(tgt.get("cpu.isa")))
     if src.get("virt.platform") == "xen" and tgt.get("virt.platform") == "nitro":
