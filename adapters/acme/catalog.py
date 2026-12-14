@@ -42,6 +42,10 @@ _VM_ROWS = [
     ("spore",       4, 16384, "x64",     "orbit", "general",    "1.0", None,          None, "0.0028", "plain", "none", {}),   # no lineage fact published
     ("marble",      4, 16384, "x64",     "orbit", "general",    "1.0", "orbit_gen",   2, "0.0045", "plain", "none", {"virt.platform": "hv_b"}),   # needs an image/driver change
     ("boulder_byo", 4, 16384, "x64",     "orbit", "general",    "1.0", "orbit_gen",   2, "0.0010", "plain", "byol", {}),   # other licence: never a twin
+    # cross-lineage floor (era and frequency class are adapter facts; lineages themselves are never ordered by core)
+    ("ash",         4, 16384, "x64",     "delta", "general",    "1.0", "ash_gen",     1, "0.0010", "plain", "none", {"era.rank": Decimal("0.5")}),   # cheap but an older era: rejected
+    ("zephyr",      4, 16384, "x64",     "orbit", "general",    "1.0", "zeph_gen",    1, "0.0090", "plain", "none", {"cpu.freq_class": "high"}),     # the high-frequency source
+    ("mist",        4, 16384, "x64",     "delta", "general",    "1.0", "mist_gen",    1, "0.0011", "plain", "none", {"era.rank": None}),             # no era published: unknown
 ]
 
 
@@ -52,11 +56,13 @@ def _vm(row) -> Offer:
         "class.intent": intent, "cpu.sustained_fraction": Decimal(sust),
         "mem.gib": Decimal(mem_mb) / Decimal(1024),   # the toy quotes MB; canonical unit is GiB
         "local_disk.gib": Decimal(0), "io.iops_baseline": Decimal(3000), "io.bandwidth_mbps": Decimal(1000),
-        "net.baseline_gbps": Decimal(10), "virt.platform": "hv_a",
+        "net.baseline_gbps": Decimal(10), "virt.platform": "hv_a", "cpu.freq_class": "high" if intent == "fast_clock" else "standard",
     }
     if lineage is not None:
         caps["lineage.id"], caps["lineage.rank"] = lineage, Decimal(rank)
+        caps["era.rank"] = Decimal(rank)               # the toy's era follows its generation unless a row says otherwise
     caps.update({k: (Decimal(v) if isinstance(v, int) else v) for k, v in over.items()})
+    caps = {k: v for k, v in caps.items() if v is not None}
     return Offer(
         offer_ref=name, service_class="compute.vm", region_ref=REGION,
         variant={"os": os_, "licence": licence, "tenancy": "shared"}, caps=caps,

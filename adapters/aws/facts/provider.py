@@ -14,6 +14,10 @@ files do not carry is simply absent, and the gates then treat it as UNKNOWN (no 
   net.baseline_gbps / io.bandwidth_mbps / io.iops_baseline   spec table baselines
   class.intent             family intent (general, compute, memory, storage, accelerated, hpc, high_frequency)
   local_disk.gib           instance-store capacity, 0 when the type has none
+  era.rank                 per-core speed era for the cross-lineage floor: the generation digit, except the cited overrides in
+                           rules/era_rank_overrides.yaml (AMD 5th-generation Zen 1 / Zen 2 families, T families)
+  cpu.freq_class           "high" for families with the z option (AWS naming rule: z = high CPU frequency), else "standard";
+                           a z family is also its own intent, so it never twins with a standard-frequency family by intent alone
 """
 from __future__ import annotations
 
@@ -56,6 +60,23 @@ def _tables():
     return fam, specs, credits
 
 
+@lru_cache(maxsize=1)
+def _era_overrides() -> dict:
+    return yaml.safe_load((HERE.parent / "rules" / "era_rank_overrides.yaml").read_text())["era_rank_overrides"]
+
+
+_NAME = re.compile(r"^([a-z]+)(\d+)([a-z-]*)$")
+
+
+def freq_class(family: str) -> str:
+    """AWS naming page: the letter z means high CPU frequency (a leading z is the z1d class itself)."""
+    m = _NAME.match(family)
+    if not m:
+        return "standard"
+    suffix = m.group(3).split("-flex")[0]
+    return "high" if m.group(1) == "z" or "z" in suffix else "standard"
+
+
 def family_of(instance_type: str) -> str:
     return instance_type.split(".", 1)[0]
 
@@ -78,10 +99,16 @@ def vm_caps(instance_type: str) -> dict:
         else _store_gib(spec.get("store_volumes"))                      # None (unknown) when it has storage of unknown size
     if caps["local_disk.gib"] is None:
         del caps["local_disk.gib"]
+    fc = freq_class(family_of(instance_type))
+    caps["cpu.freq_class"] = fc
+    if fc == "high":
+        caps["class.intent"] = "high_frequency"                 # a z family is its own intent (L1 note)
     cls = re.match(r"^([a-z]+)(\d+)", family_of(instance_type))
     if cls and fam.get("generation") is not None:
-        caps["lineage.id"] = f"{fam['vendor']}/{fam['arch']}/{cls.group(1)}/{fam['intent']}"
+        caps["lineage.id"] = f"{fam['vendor']}/{fam['arch']}/{cls.group(1)}/{caps['class.intent']}"
         caps["lineage.rank"] = Decimal(fam["generation"])
+        ov = _era_overrides().get(family_of(instance_type))
+        caps["era.rank"] = Decimal(str(ov["era_rank"])) if ov else Decimal(fam["generation"])
     cr = credit_t.get(instance_type)
     if cr is not None:
         caps["cpu.sustained_fraction"] = Decimal(cr["baseline_util_pct_per_vcpu"]) / 100

@@ -199,7 +199,16 @@ def _lineage_gate(profile: ClassProfile, src_caps: dict, tgt: Offer, checks: lis
     if s_id is None or t_id is None:
         return Rejected(tgt.offer_ref, id_dim, "lineage unknown on source or target", RejectKind.UNKNOWN)
     if s_id != t_id:
-        checks.append(Check(id_dim, "pass", s_id, t_id))        # different lineages are not ordered by core
+        # different lineages are not ordered by generation; the target must not fall below the source on the profile's
+        # cross-lineage dimensions (per-core era, frequency class), both adapter facts. An unknown value rejects (gated potential).
+        for dim, code in profile.cross_lineage:
+            s_v, t_v = src_caps.get(dim), tgt.caps.get(dim)
+            if s_v is None or t_v is None:
+                return Rejected(tgt.offer_ref, dim, "ERA_UNKNOWN", RejectKind.UNKNOWN)
+            if not _cmp(dim, Op.GE, s_v, t_v):
+                return Rejected(tgt.offer_ref, dim, code, RejectKind.FAILED)
+            checks.append(Check(dim, "pass", s_v, t_v))
+        checks.append(Check(id_dim, "pass", s_id, t_id))
         return None
     if s_rk is None or t_rk is None:
         return Rejected(tgt.offer_ref, rank_dim, "lineage rank unknown", RejectKind.UNKNOWN)

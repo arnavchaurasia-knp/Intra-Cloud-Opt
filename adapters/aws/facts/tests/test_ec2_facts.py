@@ -283,3 +283,35 @@ class SweepGuard(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EraAndFrequencyFacts(unittest.TestCase):
+    """Research note L1: the cross-lineage floor reads two adapter facts; these pin their values for the families the note names."""
+    def test_freq_class_comes_from_the_naming_rule_z(self):
+        from adapters.aws.facts import provider
+        for fam in ("m5zn", "z1d", "x2iezn", "m8azn", "x8aedz"):
+            self.assertEqual(provider.freq_class(fam), "high", fam)
+        for fam in ("m5", "m6a", "m7i-flex", "c5a", "t3a", "m8g", "u-12tb1"):
+            self.assertEqual(provider.freq_class(fam), "standard", fam)
+
+    def test_era_rank_defaults_to_the_digit_with_the_cited_overrides(self):
+        from decimal import Decimal as D
+        from adapters.aws.facts import provider
+        era = lambda t: provider.vm_caps(t)["era.rank"]
+        self.assertEqual((era("m5.xlarge"), era("m6i.xlarge"), era("m7a.xlarge"), era("m8i.xlarge")), (D(5), D(6), D(7), D(8)))
+        for t in ("m5a.xlarge", "r5a.xlarge", "c5a.xlarge", "m5ad.xlarge", "t3a.medium"):
+            self.assertEqual(era(t), D("4.5"), t)
+        self.assertEqual((era("t3.medium"), era("t4g.medium")), (D(5), D(6)))       # T digits are not processor eras
+
+    def test_a_high_frequency_family_is_its_own_intent_and_lineage(self):
+        from adapters.aws.facts import provider
+        c = provider.vm_caps("m5zn.xlarge")
+        self.assertEqual((c["class.intent"], c["cpu.freq_class"]), ("high_frequency", "high"))
+        self.assertTrue(c["lineage.id"].endswith("/high_frequency"))
+        self.assertEqual(provider.vm_caps("m8azn.xlarge")["class.intent"], "high_frequency")
+
+    def test_every_override_names_its_reason_and_whether_it_is_verified(self):
+        from adapters.aws.facts import provider
+        for fam, row in provider._era_overrides().items():
+            self.assertIn("reason", row, fam)
+            self.assertIn("verified", row, fam)

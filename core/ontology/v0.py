@@ -72,6 +72,9 @@ class ClassProfile:
     rebuild_dims: tuple[str, ...]       # a target that differs on any of these means the customer must rebuild
     upgrade_evidence: tuple[tuple[str, str], ...]   # (dim, signal): moving UP on dim needs this bill-visible signal
     confidence_base: str
+    # A target in a DIFFERENT lineage is not ordered by generation (lineages are not comparable), so it must instead not fall below
+    # the source on each of these adapter-curated dimensions: (dimension id, reject code). An unknown value on either side rejects.
+    cross_lineage: tuple[tuple[str, str], ...] = ()
 
 
 DIMENSIONS: dict[str, Dimension] = {d.id: d for d in (
@@ -82,6 +85,8 @@ DIMENSIONS: dict[str, Dimension] = {d.id: d for d in (
     Dimension("cpu.sustained_fraction", Kind.NUMBER),
     Dimension("lineage.id", Kind.CATEGORY),
     Dimension("lineage.rank", Kind.NUMBER),
+    Dimension("era.rank", Kind.NUMBER),                    # per-core speed era of the processor, curated by the adapter (half steps allowed)
+    Dimension("cpu.freq_class", Kind.ORDERED, order=("standard", "high")),
     Dimension("virt.platform", Kind.CATEGORY),
     Dimension("net.baseline_gbps", Kind.NUMBER),
     Dimension("io.bandwidth_mbps", Kind.NUMBER),
@@ -127,6 +132,7 @@ def vm_profile(equivalence: str) -> ClassProfile:
         # a burstable source moves to an always-on target only when the bill itself shows the sustained use
         upgrade_evidence=(("cpu.sustained_fraction", "sustained_use_evidence"),),
         confidence_base="safe",
+        cross_lineage=(("era.rank", "ERA_DOWNGRADE"), ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE")),
     )
 
 

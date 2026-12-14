@@ -115,6 +115,8 @@ def caveats(src: dict, tgt: dict) -> list[str]:
     out = ["ENGINE_VERSION: the target class must be supported for the engine version in use; confirm before changing"]
     if src.get("cpu.isa") == tgt.get("cpu.isa") and src.get("cpu.vendor") != tgt.get("cpu.vendor"):
         out.append("VENDOR_SWITCH: Intel and AMD parts differ in per-core throughput on some engines; benchmark if latency-sensitive")
+    if src.get("lineage.id") != tgt.get("lineage.id") and src.get("cpu.isa") == tgt.get("cpu.isa"):
+        out.append("CROSS_VENDOR_PERF_NOT_PUBLISHED: a rank floor only; no provider benchmark says the two are equal per core")
     if src.get("cpu.isa") != tgt.get("cpu.isa"):
         out.append("ARCH_CHANGE: the target is " + str(tgt.get("cpu.isa")) + "; engine and extension support must be checked")
     if (src.get("cpu.sustained_fraction") or 1) < 1 <= (tgt.get("cpu.sustained_fraction") or 0):

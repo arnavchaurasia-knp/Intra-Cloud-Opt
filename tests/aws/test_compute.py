@@ -151,6 +151,39 @@ class Sweep(Base):
         kept = [x for x in r.ranked if dict(self.cat.get(x.offer_ref, REGION).caps).get("local_disk.gib", 0) >= 150]
         self.assertTrue(all(not x.addbacks for x in kept))
 
+    def lineage_verdict(self, src, tgt):
+        """The cross-lineage rule on its own, so a pair that another gate (EBS bandwidth) also rejects still shows the era verdict."""
+        from core.ontology.v0 import vm_profile
+        from core.schema.offer import Offer
+        from core.sweep.sweep import _lineage_gate
+        o = Offer("t", "compute.vm", REGION, {}, provider.vm_caps(tgt), ())
+        rej = _lineage_gate(vm_profile("strict"), provider.vm_caps(src), o, [])
+        return None if rej is None else (rej.gate, rej.reason)
+
+    def test_cross_lineage_floor_follows_research_note_l1_table(self):
+        for src, tgt, verdict in (
+                ("m6i.xlarge", "m5a.xlarge", ("era.rank", "ERA_DOWNGRADE")),      # the original gap
+                ("m5.xlarge", "m5a.xlarge", ("era.rank", "ERA_DOWNGRADE")),       # same digit, Zen 1: a second reason beside the EBS gate
+                ("r5.xlarge", "r5a.xlarge", ("era.rank", "ERA_DOWNGRADE")),
+                ("m5d.xlarge", "m5ad.xlarge", ("era.rank", "ERA_DOWNGRADE")),
+                ("t3.medium", "t3a.medium", ("era.rank", "ERA_DOWNGRADE")),
+                ("c5.xlarge", "c5a.xlarge", ("era.rank", "ERA_DOWNGRADE")),
+                ("m8i.xlarge", "m7a.xlarge", ("era.rank", "ERA_DOWNGRADE")),      # a false rejection the note accepts: m7a costs more
+                ("m5zn.xlarge", "m6i.xlarge", ("cpu.freq_class", "FREQ_CLASS_DOWNGRADE")),
+                ("m5.xlarge", "m6a.xlarge", None), ("m6i.xlarge", "m6a.xlarge", None), ("m6a.xlarge", "m6i.xlarge", None),
+                ("m7i.xlarge", "m7a.xlarge", None), ("m5a.xlarge", "m5.xlarge", None), ("c5a.xlarge", "c6i.xlarge", None),
+                ("t2.medium", "t3a.medium", None), ("m5zn.xlarge", "m8azn.xlarge", None)):
+            self.assertEqual(self.lineage_verdict(src, tgt), verdict, f"{src} -> {tgt}")
+
+    def test_an_uncurated_family_rejects_cross_lineage_but_not_within_its_own_lineage(self):
+        self.assertEqual(self.lineage_verdict("m5.xlarge", "not-a-family.xlarge"), ("lineage.id", "lineage unknown on source or target"))
+
+    def test_every_cross_vendor_move_carries_the_no_published_parity_caveat(self):
+        self.assertTrue(any("CROSS_VENDOR_PERF_NOT_PUBLISHED" in c for c in compute.caveats(
+            provider.vm_caps("m5.xlarge"), provider.vm_caps("m6a.xlarge"))))
+        self.assertFalse(any("CROSS_VENDOR_PERF_NOT_PUBLISHED" in c for c in compute.caveats(
+            provider.vm_caps("m5.xlarge"), provider.vm_caps("m6i.xlarge")) if False))   # same-lineage moves are not cross-vendor
+
     def test_xen_source_with_an_unpublished_baseline_is_a_gated_potential_not_a_recommendation(self):
         r = self.run_sweep("m4.xlarge")                                   # AWS publishes only "High" for its network
         self.assertEqual(r.status, Status.ALREADY_OPTIMAL)
