@@ -465,7 +465,7 @@ sections 0-13. Where a proposal conflicts with section 13, section 13 wins (see 
 | Offer and catalog types (capability vector, meters, dials) | Built |
 | Generic sweep: enumerate, architecture first, variant match, ordered gates, add-back, rank, tie-break; Pipelines 1 and 2; anchors; provenance stamps | Built, tested |
 | Current On-Demand read from the bill's public On-Demand cost, catalog re-price kept as a drift check | Built (section 13 D-PRICING) |
-| Lineage gate | Adapter fact (vendor, ISA, class, intent; rank = generation); the core's release-date dimension is gone |
+| Lineage gate | Adapter fact (vendor, ISA, class, intent; rank = generation); the core's release-date dimension is gone. Across lineages (M9, appendix L1): the target must not fall below the source on the curated `era.rank` and on `cpu.freq_class`; unknown rejects |
 | Agnostic guard: lint L1-L8, L11, L12; toy adapter `acme`; scramble test | Built (L9, L10 not yet) |
 | `ResourceUsage` | Partial: subset of the locked shape, neutral names, `Money` type, `source_extras` for bundled charges |
 | AWS facts pipeline (208 families, 1,463 types, stamps, `SOURCES.json`, drift check, intent tag) | Built, mapped onto ontology dimensions for EC2 (M5) |
@@ -606,6 +606,10 @@ Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
 - **The generation digit is a speed proxy only inside one lineage.** Lineage and its ordering are
   adapter facts; the core never reads a digit from a name. This supersedes the release-date ranking in
   J1 and means the current release-date gate in the core must be replaced (BUILD_SCOPE WP1).
+- **Cross-lineage moves need a per-core floor (appendix L1, built 2026-12-14).** A generation digit is not comparable across vendors, so a target
+  in another lineage must not fall below the source on an adapter-curated `era.rank` and on `cpu.freq_class`. This blocks m6i to m5a, m5 to m5a,
+  t3 to t3a, c5 to c5a and m5zn to any standard-frequency family, and keeps m5 / m6i to m6a. t3 and t4g also carry era overrides (a T digit is not an
+  era). Cost: it removed the t3 to t3a savings that were the largest part of one small bill's headline (M9).
 - **Cross-vendor x86 at `safe` applies only to pairs that pass the capability gates**, for example a
   target with a lower storage-bandwidth baseline still fails.
 - **Flat 6-column input is the PDF loader's output**, gross before EDP and credits. Console PDFs carry
@@ -637,8 +641,7 @@ Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
   the catalog is used alone only when the bill lacks the figure.
 - ~~**Gate order.**~~ Section 3.1 puts the architecture check before anything else; the proposal's step
   order bound variants first. **Section 3.1 wins and is built that way (resolved).**
-- **Lineage ordering.** The proposal's release-date ranking was superseded by the 2026-12-09 review
-  thread (adapter facts); the core still carries the old dimension and is scheduled for rework.
+- ~~**Lineage ordering.**~~ *Resolved: lineage and its ordering are adapter facts, the core's release-date dimension is gone, and the cross-lineage floor (L1) is built.*
 - **Facts not independently checked.** None of appendices J1-K3 has had an independent fact-check
   pass. FOCUS column names in J2 are partly from memory, and many dollar figures in J3 are worked
   examples from pricing pages, not regional rate cards. Rates must come from the catalog snapshot
