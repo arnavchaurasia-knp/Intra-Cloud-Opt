@@ -1,0 +1,47 @@
+{
+  "_comment": "Core service-class anchors (D-ANCHORS). Neutral ids: one per ontology service class. compute = run the analysis; display = show it in the report; independent. Provider-specific anchors live in the adapter's own file. The last two anchors are the later-version hooks: they exist and are disabled; no commitment maths is built.",
+  "anchors": [
+    {
+      "id": "compute.vm",
+      "label": "Virtual machine equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "storage.block",
+      "label": "Block storage equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "managed.db",
+      "label": "Managed database instance equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "managed.cache",
+      "label": "Managed cache node equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "managed.search",
+      "label": "Managed search node equivalents",
+      "compute": true,
+      "display": true
+    },
+    {
+      "id": "pipeline.discounted_basis",
+      "label": "Discounted-basis pipeline (later version)",
+      "compute": false,
+      "display": false
+    },
+    {
+      "id": "commitment.purchase_advice",
+      "label": "Commitment purchase recommendations (later version)",
+      "compute": false,
+      "display": false
+    }
+  ]
+}

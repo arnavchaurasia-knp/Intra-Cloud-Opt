@@ -1,0 +1,4 @@
+{
+  "_comment": "Override table (adapter data). AWS says the pricing PAGE wins over the Price List file. Add an entry only when the official page names the region and disagrees with the file. Empty on purpose. Each entry: {\"id\", \"region\", \"usage_type\", \"role\", \"rate\" (canonical unit), \"source_url\", \"source_quote\", \"checked\", \"reason\"}. Every applied override is recorded in the snapshot and stamped on the rate.",
+  "overrides": []
+}

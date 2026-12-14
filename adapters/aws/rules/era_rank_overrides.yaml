@@ -1,0 +1,22 @@
+# Per-core speed ERA for EC2 families (adapter FACTS, D-SWEEP: facts only, no twin lists). Used by the cross-lineage floor in
+# core (a target in another lineage must not fall below the source on era.rank or cpu.freq_class).
+#
+# Default era.rank = the family's generation digit. That is right for the M, C and R classes, where the digit tracks the processor
+# generation. These overrides are the cited exceptions. Source for every row: research note L1 (2026-12-14), which read the AWS pages
+# named in each reason; statements marked INFERENCE there are inferences, and `verified: false` marks the ones no AWS page states.
+#
+# freq_class is not stored here: it is derived from the AWS naming rule "z = high CPU frequency"
+# (https://docs.aws.amazon.com/ec2/latest/instancetypes/instance-type-names.html, 2026-12-14), see adapters/aws/facts/provider.py.
+era_rank_overrides:
+  m5a:  {era_rank: 4.5, verified: false, reason: "AMD EPYC 7571 (Zen 1), 2.5 GHz all-core against 3.1 GHz for m5; AWS sells the family on cost only and says it suits workloads that do not use all their compute (https://aws.amazon.com/ec2/instance-types/m5/ , https://aws.amazon.com/blogs/aws/new-lower-cost-amd-powered-ec2-instances). No AWS parity statement exists."}
+  m5ad: {era_rank: 4.5, verified: false, reason: "same processor as m5a (assumed, not checked)"}
+  r5a:  {era_rank: 4.5, verified: false, reason: "AMD EPYC 7571, up to 2.5 GHz against 3.1 GHz all-core for r5 (https://aws.amazon.com/ec2/instance-types/r5/); cost-only positioning"}
+  r5ad: {era_rank: 4.5, verified: false, reason: "same processor as r5a (assumed, not checked)"}
+  t3a:  {era_rank: 4.5, verified: false, reason: "AMD EPYC 7571, 2.5 GHz all-core against 3.1 GHz for t3 at the same per-vCPU credit baseline (https://aws.amazon.com/ec2/instance-types/t3/)"}
+  c5a:  {era_rank: 4.5, verified: false, reason: "AMD EPYC 7R32 (Zen 2), up to 3.3 GHz against 3.4-3.6 GHz all-core for c5 (https://aws.amazon.com/ec2/instance-types/c5/); no parity claim. Conservative: direction unclear, so under-ranked."}
+  c5ad: {era_rank: 4.5, verified: false, reason: "same processor as c5a (assumed, not checked)"}
+  # The digit of a T family is not a processor era: t3 runs on the same Skylake / Cascade Lake parts as m5, and t4g on Graviton2 like m6g.
+  # Without these two rows t3 (digit 3) would rank BELOW t3a (4.5) and the Zen 1 floor would not bite.
+  t3:   {era_rank: 5, verified: false, reason: "Skylake P-8175 or Cascade Lake, the same processors as m5 (https://aws.amazon.com/ec2/instance-types/t3/)"}
+  t4g:  {era_rank: 6, verified: false, reason: "Graviton2, the same processor as m6g (https://aws.amazon.com/ec2/instance-types/m6g/)"}
+  t2:   {era_rank: 4, verified: false, reason: "L1 note: m4, c4, r4 and t2 = 4; the t2 processor was not fetched"}

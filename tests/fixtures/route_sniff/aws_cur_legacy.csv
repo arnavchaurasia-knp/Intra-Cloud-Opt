@@ -1,0 +1,2 @@
+identity/LineItemId,bill/BillingEntity,lineItem/UsageAccountId,lineItem/ProductCode,lineItem/UsageType,lineItem/UnblendedCost
+SYNTH-0001,AWS,000000000000,AmazonEC2,BoxUsage:m5.xlarge,0.00
