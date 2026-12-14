@@ -39,6 +39,7 @@ class Lever:
     effort: str                      # derived by the adapter through core.effort, never hand-typed
     confirm_key: str = ""            # assertion that unlocks it; empty = counts without confirmation
     composes_with: tuple[str, ...] = ()   # lever ids that may claim a different component of the same resource
+    provided_input: bool = False     # the finding exists only because someone supplied a numeric parameter: counted in the confirmed subtotal, stamped
     upper_bound: bool = False        # the figure is a CEILING (it assumes the most favourable facts), never an estimate: reported on its own line
 
 
@@ -52,6 +53,7 @@ class Finding:
     evidence: str = ""
     caveats: tuple[str, ...] = ()
     verified: bool = True            # False = a rate or ratio not yet checked in this region; never in the headline
+    assumptions: tuple[str, ...] = ()   # assumption ids (D-ASSUME) this finding rests on, carried to the report row
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,8 @@ def place(findings: Iterable[Finding], levers: Mapping[str, Lever], asserted: Ma
             lv = levers[f.lever_id]
             if i > 0:
                 out.append(Placed(f, lv, Placement.ALTERNATIVE))
+            elif lv.provided_input:
+                out.append(Placed(f, lv, Placement.CONFIRMED if f.verified else Placement.POTENTIAL))
             elif lv.confirm_key:
                 held = lv.confirm_key in asserted.get(f.anchor_row, frozenset())
                 out.append(Placed(f, lv, Placement.CONFIRMED if (held and f.verified) else Placement.POTENTIAL))

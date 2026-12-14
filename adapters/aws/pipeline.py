@@ -33,6 +33,7 @@ from adapters.aws.catalog import loader
 from adapters.aws.catalog import managed as mcatalog
 from core.anchors import load_anchors
 from core.assertions import store as assertion_store
+from core.assume import parameters as parameter_store
 from core.coverage import Bucket
 from core.levers import registry as lever_registry
 from core.money import Money
@@ -170,7 +171,7 @@ def _context(l, region, group) -> dict:
     return {"resource": l.resource_id or "", "group": group or "", "region": region or "", "account": l.usage_account or ""}
 
 
-def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None) -> rpt.Report:
+def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None, parameters=None) -> rpt.Report:
     """assertions: list of core.assertions.store.Assertion (customer confirmations). scope: run thresholds (config/scope.json)."""
     shape, lines = _read(path)
     assertions = assertions or []
@@ -317,7 +318,7 @@ def run(path: Path, catalog, anchors=None, assertions=None, scope=None, now=None
                 assumptions=("A-SIZE",) + tuple(assumptions),
                 provenance=prov + "; A-SIZE: range over all volume sizes; the low end (PEAK matching at the worst size) is the "
                                   "only part that counts in the headline, the high end (gp3 baseline at the best size) is 'up to'"))
-    out = _apply_levers(out, group_rows, cur, anchors, assertions, now, catalog)
+    out = _apply_levers(out, group_rows, cur, anchors, assertions, now, catalog, parameters)
     view = "payer" if any(x.payer_account and x.usage_account and x.payer_account != x.usage_account for x in lines) else "unknown"
     rep_ = rpt.build(out, total, catalog.snapshot_id, catalog.priced_as_of,
                      (f"Input: {shape.value}, account view {view}.",), ASSUMPTIONS, scope, UNRESOLVED)
@@ -470,13 +471,15 @@ def _instance_row(res, row_id, label, amt, bucket, catalog, region, src_caps, pr
                          **_potential_if_confirmed(res, b.saving, scope))
 
 
-def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None):
+def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None, parameters=None):
     """Run the registered levers over the bill and put each finding on the row that carries it (D-LEVERS, D-COVERAGE: the
     row set and its amounts never change, so the report still reconciles)."""
     enabled = {**load_anchors(LEVER_ANCHORS), **(anchors or {})}
     by_row = {r.row_id: r for r in rows}
     first = {rid: g[0] for rid, g in group_rows}
-    found = [f for f in levers.detect(group_rows, cur, catalog) if enabled.get(levers.LEVERS[f.lever_id].anchor) is not None
+    values = list(parameters or [])
+    params = (lambda key, l, region: parameter_store.resolve(values, key, _context(l, region, key), now)) if values else None
+    found = [f for f in levers.detect(group_rows, cur, catalog, params) if enabled.get(levers.LEVERS[f.lever_id].anchor) is not None
              and enabled[levers.LEVERS[f.lever_id].anchor].compute]
     asserted = {}
     for f in found:
@@ -493,13 +496,14 @@ def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None)
         if pl.placement is lever_registry.Placement.ALTERNATIVE:
             by_row[f.anchor_row] = dataclasses.replace(base, alternatives=base.alternatives + (f"{lv.label}: {f.saving.amount:,.2f} (not additive)",))
             continue
-        common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, upper_bound=lv.upper_bound, provenance=(base.provenance + "; " if base.provenance else "") +
+        common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, upper_bound=lv.upper_bound,
+                      assumptions=tuple(dict.fromkeys(tuple(base.assumptions) + f.assumptions)), provenance=(base.provenance + "; " if base.provenance else "") +
                       "basis=on_demand list; lever=" + lv.id + "; " + why, caveats=caveats, bucket=base.bucket)
         if pl.placement is lever_registry.Placement.HEADLINE:
             by_row[f.anchor_row] = dataclasses.replace(base, status="optimized", reason="", saving_low=f.saving, saving_high=f.saving,
                                                        confidence="safe", **common)
         elif pl.placement is lever_registry.Placement.CONFIRMED:
-            by_row[f.anchor_row] = dataclasses.replace(base, status="gated", reason=f"confirmed:{lv.confirm_key}", confirmed_saving=f.saving,
+            by_row[f.anchor_row] = dataclasses.replace(base, status="gated", reason=f"confirmed:{lv.confirm_key or 'supplied_parameter'}", confirmed_saving=f.saving,
                                                        confidence="needs-review", **common)
         else:
             key = lv.confirm_key or "region_rates_verified"
@@ -606,11 +610,13 @@ def main(argv=None) -> int:
     ap.add_argument("bill"); ap.add_argument("--db", required=True)
     ap.add_argument("--managed-db", help="managed-service snapshot (RDS, ElastiCache, OpenSearch)")
     ap.add_argument("--assertions", help="JSON file of customer assertions (core/assertions/store.py format)")
+    ap.add_argument("--parameters", help="JSON file of numeric assumption values (core/assume/parameters.py format; no defaults exist)")
     a = ap.parse_args(argv)
     cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
     try:
         print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS),
-                                  assertions=assertion_store.load(Path(a.assertions) if a.assertions else None))))
+                                  assertions=assertion_store.load(Path(a.assertions) if a.assertions else None),
+                                  parameters=parameter_store.load(Path(a.parameters) if a.parameters else None))))
     except InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

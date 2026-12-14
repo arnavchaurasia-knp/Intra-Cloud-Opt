@@ -61,3 +61,4 @@ frontend/node_modules
 data/jobs/
 data/assertions.json
 data/bill_labels.json
+data/parameters.json

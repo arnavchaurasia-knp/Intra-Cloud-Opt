@@ -188,5 +188,53 @@ class ColdTiering(Base):
         self.assertEqual(rep.potential_upper.amount.quantize(D("0.01")), D("31.50"))                                   # 69.00 x (1 - 0.0125 / 0.023)
 
 
+class SuppliedAssumptions(Base):
+    """cur-web pattern: a numeric assumption has no default; the lever shows nothing until one is supplied, then names it on the row."""
+    def nat_bytes(self):
+        return ["Amazon Elastic Compute Cloud", "US East (N. Virginia)", "NatGateway-Bytes", "GB Data Processed by NAT Gateways", "10000", "450.00"]
+
+    def std(self):
+        return ["Amazon Simple Storage Service", "US East (N. Virginia)", "TimedStorage-ByteHrs", "$0.023 per GB - first 50 TB / month of storage used", "1000", "23.00"]
+
+    def run_with(self, rows, values):
+        f = self.tmp / f"p{len(list(self.tmp.iterdir()))}.csv"
+        f.write_text(HDR + "".join(",".join(f'"{c}"' for c in r) + "\n" for r in rows))
+        return pipeline.run(f, self.cat, self.anchors, parameters=values, scope={})
+
+    def pv(self, key, value, **kw):
+        from core.assume.parameters import ParameterValue
+        return ParameterValue(key, D(str(value)), set_by="ops", set_at="2026-12-01T00:00:00Z", evidence="flow-log sample", **kw)
+
+    def test_without_a_value_the_nat_endpoint_lever_shows_nothing(self):
+        rep = self.run_with([self.nat_bytes()], [])
+        self.assertEqual((self.by(rep)["F01"].lever, rep.confirmed.amount, rep.potential.amount), ("", 0, 0))
+
+    def test_with_a_share_it_is_a_stamped_confirmed_estimate_never_the_headline(self):
+        rep = self.run_with([self.nat_bytes()], [self.pv("nat_gateway_endpoint_share", "0.3")])
+        r = self.by(rep)["F01"]
+        self.assertEqual((r.status, r.lever), ("gated", "nat_gateway_endpoint"))
+        self.assertEqual(r.confirmed_saving.amount.quantize(D("0.01")), D("135.00"))               # 450.00 x 0.3
+        self.assertEqual((rep.headline_low.amount, rep.confirmed.amount.quantize(D("0.01"))), (0, D("135.00")))
+        self.assertIn("assumption nat_gateway_endpoint_share = 0.3", r.provenance)
+        self.assertIn("ops", r.provenance)
+        self.assertEqual({u.assumption.id for u in rep.assumptions_used}, {"P-NAT-ENDPOINT-SHARE"})
+
+    def test_a_zero_share_claims_nothing_and_scope_narrows_the_value(self):
+        self.assertEqual(self.run_with([self.nat_bytes()], [self.pv("nat_gateway_endpoint_share", "0")]).confirmed.amount, 0)
+        rep = self.run_with([self.nat_bytes()], [self.pv("nat_gateway_endpoint_share", "0.9"),
+                                                 self.pv("nat_gateway_endpoint_share", "0.1", scope_kind="region", scope_id="us-east-1")])
+        self.assertEqual(rep.confirmed.amount.quantize(D("0.01")), D("45.00"))                      # the region-scoped value wins
+
+    def test_a_cold_fraction_replaces_the_ceiling_with_an_estimate(self):
+        ceiling = self.run_with([self.std()], [])
+        self.assertGreater(ceiling.potential_upper.amount, 0)
+        rep = self.run_with([self.std()], [self.pv("s3_cold_fraction", "0.4")])
+        r = self.by(rep)["F01"]
+        self.assertEqual((r.lever, r.upper_bound), ("s3_cold_estimate", False))
+        self.assertEqual(rep.potential_upper.amount, 0)                                            # one winner per component: no ceiling beside it
+        self.assertEqual(rep.confirmed.amount.quantize(D("0.01")), (ceiling.potential_upper.amount * D("0.4")).quantize(D("0.01")))
+        self.assertIn("P-S3-COLD-FRACTION", {u.assumption.id for u in rep.assumptions_used})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,12 +25,15 @@ from adapters.aws.catalog import loader, managed
 from adapters.registry import ROUTES, SIGNATURES
 from core.anchors import load_anchors
 from core.assertions import store as assertion_store
+from core.assume import parameters as parameter_store
+from adapters.aws.parameters import REGISTRY as PARAMETER_REGISTRY
 from core.report import report as rpt
 from core.route.gate import route
 from core.schema.route_record import GateOutcome
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS_DIR = ROOT / "data" / "jobs"
+PARAMETERS = ROOT / "data" / "parameters.json"        # numeric assumption values (no defaults exist; a lever shows no figure until one is supplied)
 ASSERTIONS = ROOT / "data" / "assertions.json"      # customer assertions (K3), one file, read afresh by every run
 ENGINE = "intra-cloud-opt-v1"
 USER = {"email": "local@localhost", "name": "Local user", "role": "user", "is_admin": False, "is_facets_employee": False}
@@ -133,7 +136,8 @@ class State:
             if rec.gate.outcome is not GateOutcome.PROCEED:
                 raise pipeline.InputError(f"{rec.gate.outcome.value}: {rec.gate.reason}")
             job.phase, job.phase_n = "optimize", 3
-            rep = pipeline.run(job.path, self.catalog, self.anchors, assertions=assertion_store.load(ASSERTIONS))
+            rep = pipeline.run(job.path, self.catalog, self.anchors, assertions=assertion_store.load(ASSERTIONS),
+                               parameters=parameter_store.load(PARAMETERS))
             job.phase, job.phase_n = "report", 4
             job.report = rep
             job.html = rpt.render_html(rep, job.prospect or "Optimization report", "/api/assertions", f"/api/jobs/{job.id}/retry")
@@ -192,6 +196,10 @@ def make_handler(state: State):
                 return self._send(200, {"default_engine": ENGINE, "default_export_format": "html", "email_notifications": False})
             if p == "/api/bills/check":
                 return self._send(200, {"exists": False})
+            if p == "/api/parameters":
+                return self._send(200, {"registry": {k: {"label": v.label, "unit": v.unit, "min": str(v.minimum), "max": str(v.maximum), "meaning": v.meaning}
+                                                     for k, v in PARAMETER_REGISTRY.items()},
+                                        "parameters": [{**v.__dict__, "value": str(v.value)} for v in parameter_store.load(PARAMETERS)]})
             if p == "/api/assertions":
                 return self._send(200, {"assertions": [a.__dict__ for a in assertion_store.load(ASSERTIONS)]})
             if p == "/api/jobs":
@@ -258,6 +266,19 @@ def make_handler(state: State):
                 state.jobs[jid] = job
                 threading.Thread(target=state.run_job, args=(job,), daemon=True).start()
                 return self._send(200, {"id": jid})
+            if p == "/api/parameters":                # a numeric assumption: validated against its domain before it is stored
+                try:
+                    d = json.loads(body or b"{}")
+                    value = parameter_store.validate(PARAMETER_REGISTRY, d["key"], d["value"])
+                    rec = parameter_store.ParameterValue(
+                        key=d["key"], value=value, scope_kind=d.get("scope_kind", "all"), scope_id=d.get("scope_id", "*"),
+                        evidence=d.get("evidence", ""), set_by=d.get("set_by", USER["email"]), set_at=d.get("set_at") or _now(),
+                        expires_at=d.get("expires_at", ""))
+                except (KeyError, ValueError, TypeError, ArithmeticError) as e:
+                    return self._send(400, {"error": f"bad parameter: {e}"})
+                with state.lock:
+                    parameter_store.save(PARAMETERS, parameter_store.load(PARAMETERS) + [rec])
+                return self._send(200, {"parameters": [{**v.__dict__, "value": str(v.value)} for v in parameter_store.load(PARAMETERS)]})
             if p == "/api/assertions":                # click-to-assert: one generic record (K3); re-run a job to apply it
                 try:
                     d = json.loads(body or b"{}")

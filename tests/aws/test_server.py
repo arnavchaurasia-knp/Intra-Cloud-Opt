@@ -102,6 +102,20 @@ class Api(Slice):
             urllib.request.urlopen(req)
         self.assertEqual(cm.exception.code, 400)
 
+    def test_parameters_are_validated_against_their_domain_and_have_no_defaults(self):
+        app.PARAMETERS = self.tmp / f"params-{uuid.uuid4().hex[:6]}.json"
+        reg = json.loads(self.get("/api/parameters"))
+        self.assertEqual(reg["parameters"], [])                                     # nothing is assumed until someone supplies it
+        self.assertEqual(set(reg["registry"]), {"nat_gateway_endpoint_share", "s3_cold_fraction"})
+        ok = self.post("/api/parameters", {"key": "nat_gateway_endpoint_share", "value": "0.25", "evidence": "flow-log sample"})
+        self.assertEqual(ok["parameters"][0]["value"], "0.25")
+        for bad in ({"key": "nat_gateway_endpoint_share", "value": "1.5"}, {"key": "unknown", "value": "0.1"}, {"key": "s3_cold_fraction"}):
+            req = urllib.request.Request(self.base + "/api/parameters", json.dumps(bad).encode(), {"Content-Type": "application/json"})
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req)
+            self.assertEqual(cm.exception.code, 400)
+        self.assertEqual(len(json.loads(self.get("/api/parameters"))["parameters"]), 1)       # the refused ones were not stored
+
     def test_only_localhost(self):
         self.assertEqual(self.srv.server_address[0], "127.0.0.1")
         self.assertEqual(json.loads(self.get("/api/auth/me"))["is_admin"], False)

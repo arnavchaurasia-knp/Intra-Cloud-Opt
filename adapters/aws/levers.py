@@ -29,6 +29,11 @@ Sources (D-PRICING-TRUTH), all checked 2026-12-10 / 2026-12-14 against the provi
                         the figure assumes the most favourable fact (all of it infrequently accessed); retrieval (0.01 per GB), the 128 KB minimum
                         object size and the 30-day minimum duration can make IA dearer for data that is read. Customer-confirmed
                         (s3_data_infrequently_accessed), reported on its own "upper bound" line, never in the headline or the "plus if you confirm" line.
+  NAT gateway endpoints https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html (fetched 2026-12-14): "There is no additional charge for using
+                        gateway endpoints"; traffic to S3 or DynamoDB in the SAME Region follows the endpoint route, cross-Region traffic does not. The
+                        bill measures the bytes a NAT gateway processed but not where they went, so the saving exists only when a share is supplied
+                        (parameter nat_gateway_endpoint_share, no default): saving = the NAT data-processing charge x that share, counted in the
+                        customer-confirmed subtotal and stamped with who supplied the value.
   NAT gateway idle      a NAT gateway (CUR resource id) whose hours are billed while the bytes it processed are at most 1 GB: the hourly charge is
                         the saving. It may be a deliberate standby for another zone: confirm the routes first. Per gateway needs CUR input.
   Lambda on Arm         https://aws.amazon.com/lambda/pricing/ ; the duration rate (on-demand and provisioned concurrency) is read per region from the
@@ -49,6 +54,7 @@ from decimal import Decimal
 from adapters.aws import bill_flat, managed
 from adapters.aws.normalizer import canonical_service
 from adapters.aws.region import region_from_usage_type, strip_region_prefix
+from core.assume.parameters import stamp
 from core.effort import EffortAttrs, derive_effort
 from core.levers.registry import Finding, Lever, LeverKind
 from core.money import Money
@@ -76,6 +82,7 @@ _S3_NOT_STD = re.compile(r"Infrequent|Glacier|Intelligent|Reduced|One Zone|Expre
                          r"EarlyDelete|Request|Replication|Egress|Select|Monitoring|Analytics|small objects", re.I)
 NAT_IDLE_GB = D(1)                                # at most this many GB processed in the whole period counts as no traffic
 _NAT = re.compile(r"^NatGateway-(Hours|Bytes)$")
+_NAT_BYTES = re.compile(r"NatGateway-Bytes|GB Data Processed by NAT Gateways", re.I)
 _S3_LINE = re.compile(r"^(TimedStorage-SIA-ByteHrs|TimedStorage-GIR-ByteHrs|Retrieval-SIA|Retrieval-GIR)$")
 
 
@@ -108,6 +115,10 @@ LEVERS = {l.id: l for l in (
           "lever.extended_support", derive_effort(EffortAttrs(rollback="none_for_live")), confirm_key="engine_upgrade_ok"),
     Lever("cache_engine_switch", "Switch the Redis OSS engine to Valkey", LeverKind.CUSTOMER_CONFIRMATION,
           "lever.cache_engine_switch", derive_effort(EffortAttrs(interruption="failover_seconds")), confirm_key="engine_compat_ok"),
+    Lever("nat_gateway_endpoint", "Add S3 / DynamoDB gateway endpoints so this NAT traffic is not processed", LeverKind.CUSTOMER_CONFIRMATION,
+          "lever.nat_gateway_endpoint", derive_effort(EffortAttrs()), provided_input=True),
+    Lever("s3_cold_estimate", "Move the cold part of Standard data to Standard-IA (cold fraction supplied)", LeverKind.CUSTOMER_CONFIRMATION,
+          "lever.s3_cold_tiering", derive_effort(EffortAttrs(data_copy=True)), provided_input=True),
     Lever("s3_cold_tiering", "Move cold Standard data to Standard-IA (a ceiling: assumes all of it is infrequently accessed)",
           LeverKind.CUSTOMER_CONFIRMATION, "lever.s3_cold_tiering", derive_effort(EffortAttrs(data_copy=True)),
           confirm_key="s3_data_infrequently_accessed", upper_bound=True),
@@ -140,7 +151,7 @@ def _base(g) -> Decimal:
     return sum(pub, D(0)) if len(pub) == len(g) else sum((x.cost for x in g), D(0))
 
 
-def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[Finding]:
+def detect(groups: list[tuple[str, list]], currency: str, catalog=None, params=None) -> list[Finding]:
     """groups: (row_id, lines of one resource and charge). Returns findings; placement is decided by the caller."""
     out: list[Finding] = []
     aurora: dict[tuple, dict] = {}
@@ -155,6 +166,15 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
         if cost <= 0 or l.line_type in ("Credit", "Refund", "Tax", "Discount", "EdpDiscount", "PrivateRateDiscount"):
             continue
         svc = canonical_service(l.service, l.product_code)
+        if params is not None and _NAT_BYTES.search(probe) and l.line_type not in ("SavingsPlanCoveredUsage", "DiscountedUsage"):
+            pv = params("nat_gateway_endpoint_share", l, _region(l))
+            if pv is not None and pv.value > 0:
+                out.append(Finding("nat_gateway_endpoint", row_id, f"line:{row_id}", Money(_base(g) * pv.value, currency),
+                                   f"{pv.value:.0%} of the bytes this NAT gateway processed are assumed to go to S3 or DynamoDB in the same region; a gateway "
+                                   "endpoint for them is free, so their processing charge is avoided",
+                                   evidence=stamp(pv), assumptions=("P-NAT-ENDPOINT-SHARE",),
+                                   caveats=("Only same-region S3 and DynamoDB traffic can use a gateway endpoint; other destinations are unaffected",
+                                            "Each subnet route table must be associated with the endpoint; security groups and NACLs must allow the service")))
         nm = _NAT.match(_strip_any_prefix(l.usage_type))
         if nm and l.resource_id:                              # a NAT gateway's hours and its processed bytes share a resource id
             d = nat.setdefault(l.resource_id, {"hours": [], "gb": D(0), "region": _region(l)})
@@ -172,7 +192,8 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
             elif sm and l.resource_id:
                 s3_buckets.setdefault(l.resource_id, []).append((row_id, sm.group(1), cost, sum((x.quantity for x in g), D(0)), _region(l)))
             elif _S3_STD.search(probe) and not _S3_NOT_STD.search(probe):
-                f = _cold_finding(row_id, g, _region(l), catalog, currency)
+                f = _cold_finding(row_id, g, _region(l), catalog, currency,
+                                  params("s3_cold_fraction", l, _region(l)) if params is not None else None)
                 if f is not None:
                     out.append(f)
             continue
@@ -398,7 +419,7 @@ def _s3_bucket_finding(rid: str, items: list, catalog, currency: str) -> Finding
                             "Objects leaving the class early can incur a one-time early-delete fee"))
 
 
-def _cold_finding(row_id: str, g: list, region: str, catalog, currency: str) -> Finding | None:
+def _cold_finding(row_id: str, g: list, region: str, catalog, currency: str, pv=None) -> Finding | None:
     """The CEILING for moving a Standard storage line to Standard-IA: the line's cost times the region's own (1 - IA / Standard) rate ratio."""
     if catalog is None:
         return None
@@ -407,6 +428,12 @@ def _cold_finding(row_id: str, g: list, region: str, catalog, currency: str) -> 
         return None
     cut = D(1) - ia.meters[0].rate.amount / std.meters[0].rate.amount
     base = _base(g)
+    if pv is not None:                                           # a cold fraction was supplied: an estimate replaces the ceiling (one winner per component)
+        return Finding("s3_cold_estimate", row_id, f"line:{row_id}", Money(base * cut * pv.value, currency),
+                       f"{pv.value:.0%} of this Standard storage is assumed infrequently accessed; moving it to Standard-IA costs {cut:.0%} less per GB-month here "
+                       f"({ia.meters[0].rate.amount} against {std.meters[0].rate.amount})",
+                       evidence=stamp(pv), assumptions=("P-S3-COLD-FRACTION",),
+                       caveats=("Retrieval (0.01 per GB), the 128 KB minimum object size and the 30-day minimum duration are not modelled",))
     return Finding("s3_cold_tiering", row_id, f"line:{row_id}", Money(base * cut, currency),
                    f"UPPER BOUND: if all of this storage were infrequently accessed, Standard-IA would cost {cut:.0%} less per GB-month here "
                    f"({ia.meters[0].rate.amount} against {std.meters[0].rate.amount}); how often it is read is not on a bill",
