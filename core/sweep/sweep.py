@@ -246,10 +246,25 @@ def _effort(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Of
         rollback="redeploy" if rebuild else "in_place"))
 
 
-def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, currency: str, catalog: Catalog | None = None):
-    """Return (Candidate, None) or (None, Rejected). Execution compatibility (architecture) is checked FIRST.
-    Gated failures (unknown fact, missing assertion) keep evaluating so the twin can be shown as a gated potential;
-    a final failure stops at once. The first failure in gate order names the rejection."""
+@dataclass(frozen=True)
+class _Gate:
+    """Everything the gates decided about ONE (source, target) pair. It depends on the source's capabilities, variant, assertions,
+    evidence and capacity, and on the target, but never on a quantity, a period or a price: so it is computed once per distinct source
+    and shared by every resource that looks like it (a large bill has thousands of identical instance types)."""
+    state: str                        # "final" (rejected for good) | "soft" (a gated potential) | "valid"
+    rejected: Rejected | None         # final: the FAILED rejection; soft: the first gated failure
+    checks: tuple
+    topups: Mapping[str, Decimal]
+    bundles: Mapping[str, tuple[Decimal, Offer]]
+    caps: tuple
+
+
+GATE_MEMO_SIZE = 128                  # distinct sources kept per catalog; a source's outcomes list every target, so this bounds memory
+
+
+def _gate_phase(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, catalog: Catalog | None = None) -> _Gate:
+    """Execution compatibility (architecture) is checked FIRST. Gated failures (unknown fact, missing assertion) keep evaluating so the
+    twin can be shown as a gated potential; a final failure stops at once. The first failure in gate order names the rejection."""
     checks: list[Check] = []
     topups: dict[str, Decimal] = {}
     bundles: dict[str, tuple[Decimal, Offer]] = {}
@@ -264,9 +279,9 @@ def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: 
             return rej.kind is not RejectKind.FAILED
         return True
 
-    def final() -> tuple[None, Rejected]:
+    def final() -> _Gate:
         first = fails[0]
-        return None, Rejected(first.offer_ref, first.gate, first.reason, RejectKind.FAILED)
+        return _Gate("final", Rejected(first.offer_ref, first.gate, first.reason, RejectKind.FAILED), (), {}, {}, ())
 
     for gate in [g for g in profile.gates if g.dim in profile.execution_dims]:
         if not run(gate):
@@ -290,20 +305,52 @@ def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: 
         fails.append(lin)
         if lin.kind is RejectKind.FAILED:
             return final()
+    if fails:                                           # only gated failures: a gated potential
+        return _Gate("soft", fails[0], tuple(checks), topups, bundles, tuple(caps))
+    return _Gate("valid", None, tuple(checks), topups, bundles, tuple(caps))
 
-    total = price(tgt, usage, currency, topups, bundles=bundles)
-    if fails:                                           # only gated failures: report as a gated potential
-        first = fails[0]
+
+def _price_phase(g: _Gate, profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, currency: str):
+    """Return (Candidate, None) or (None, Rejected): the part that depends on quantities and prices."""
+    if g.state == "final":
+        return None, g.rejected
+    total = price(tgt, usage, currency, g.topups, bundles=g.bundles)
+    if g.state == "soft":
+        first = g.rejected
         return None, Rejected(first.offer_ref, first.gate, first.reason, first.kind, potential=total)
     addbacks = tuple(
         AddBack(dim, units, next(d for d in tgt.dials if d.dim == dim).rate * units * usage.periods)
-        for dim, units in topups.items()) + tuple(
-        AddBack(dim, units, provider.meters[0].rate * units * usage.periods) for dim, (units, provider) in bundles.items())
-    cap = _worst(CONFIDENCE, *caps)
+        for dim, units in g.topups.items()) + tuple(
+        AddBack(dim, units, provider.meters[0].rate * units * usage.periods) for dim, (units, provider) in g.bundles.items())
+    cap = _worst(CONFIDENCE, *g.caps)
     confidence = _worst(CONFIDENCE, profile.confidence_base, RICHNESS_CAP.get(usage.data_richness.value), cap,
                         "safe" if addbacks else None)
-    return Candidate(tgt.offer_ref, total, addbacks, tuple(checks), cap,
-                     _effort(profile, usage, src_caps, tgt, bool(bundles)), confidence), None
+    return Candidate(tgt.offer_ref, total, addbacks, g.checks, cap,
+                     _effort(profile, usage, src_caps, tgt, bool(g.bundles)), confidence), None
+
+
+def _evaluate(profile: ClassProfile, usage: ResourceUsage, src_caps: dict, tgt: Offer, currency: str, catalog: Catalog | None = None):
+    return _price_phase(_gate_phase(profile, usage, src_caps, tgt, catalog), profile, usage, src_caps, tgt, currency)
+
+
+def _gates_for(profile: ClassProfile, equivalence: str, usage: ResourceUsage, src: Offer, src_caps: dict, catalog: Catalog) -> tuple:
+    """(rejected for good, live) for every target in the source's class and region, remembered per distinct source on the catalog object.
+    `live` is the (target, _Gate) pairs that still need pricing (valid or gated); the permanent rejections are shared as they are."""
+    key = (profile.service_class, equivalence, src.offer_ref, usage.region_ref, tuple(sorted(usage.variant.items())), usage.assertions,
+           usage.evidence_signals, usage.capacity, tuple(sorted(usage.capabilities.items())))
+    memo = catalog.__dict__.setdefault("_gate_memo", {})
+    hit = memo.get(key)
+    if hit is not None:
+        memo[key] = memo.pop(key)                           # most recently used last
+        return hit
+    pairs = [(tgt, _gate_phase(profile, usage, src_caps, tgt, catalog))
+             for tgt in sorted(catalog.offers_for(usage.service_class, usage.region_ref), key=lambda o: o.offer_ref)
+             if tgt.offer_ref != src.offer_ref]             # region scope: only this region's offers are listed
+    out = (tuple(g.rejected for _t, g in pairs if g.state == "final"), tuple((t, g) for t, g in pairs if g.state != "final"))
+    memo[key] = out
+    while len(memo) > GATE_MEMO_SIZE:
+        memo.pop(next(iter(memo)))
+    return out
 
 
 def _tiebreak_key(profile: ClassProfile, src_caps: dict, cand: Candidate, tgt: Offer):
@@ -378,11 +425,10 @@ def sweep(usage: ResourceUsage, catalog: Catalog, availability: AvailabilityFn,
 
     src_caps = _source_caps(src, usage)
     valid: list[tuple[Candidate, Offer]] = []
-    rejected: list[Rejected] = []
-    for tgt in sorted(catalog.offers_for(usage.service_class, usage.region_ref), key=lambda o: o.offer_ref):
-        if tgt.offer_ref == src.offer_ref:
-            continue                                           # region scope: only this region's offers are listed
-        cand, rej = _evaluate(profile, usage, src_caps, tgt, catalog.currency, catalog)
+    final_rejections, live = _gates_for(profile, equivalence, usage, src, src_caps, catalog)
+    rejected: list[Rejected] = list(final_rejections)       # permanent rejections first, then gated potentials and price defects
+    for tgt, gate in live:
+        cand, rej = _price_phase(gate, profile, usage, src_caps, tgt, catalog.currency)
         if cand is not None and cand.total.amount <= 0:
             cand, rej = None, Rejected(tgt.offer_ref, "price", "zero rate on a billed resource is a defect")
         if rej is not None and rej.potential is not None and rej.potential < catalog_current \

@@ -33,6 +33,7 @@ L9_ALLOWED = {
     "coverage.py": {2},                  # half a cent: the reconciliation tolerance is "to the cent"
     "assertions/store.py": {2},          # JSON indent width
     "assume/parameters.py": {2},         # JSON indent width
+    "sweep/sweep.py": {128},             # a memory bound on the gate memo (how many distinct sources are remembered), not a provider fact
     "route/sniff.py": {1024, 64, 6, 3, 4, 2, 8},   # sniff window sizes and header-row positions, all about the FILE, not the provider
 }
 

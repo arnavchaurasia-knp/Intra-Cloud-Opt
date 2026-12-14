@@ -519,7 +519,7 @@ def _potential_if_confirmed(res, already: Money, scope=("all", "*")) -> dict:
     Display only: it sits in its own subtotal and never in the headline."""
     best, key = None, ""
     for x in res.rejected:
-        if x.kind.value == "needs_assertion" and x.potential_saving is not None and \
+        if x.potential_saving is not None and x.kind.value == "needs_assertion" and \
                 (best is None or x.potential_saving.amount > best.potential_saving.amount):
             best, key = x, x.reason.split("'")[1] if "'" in x.reason else ""
     if best is None or best.potential_saving.amount <= already.amount:
