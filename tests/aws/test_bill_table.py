@@ -88,3 +88,9 @@ def test_workbook_of_itemised_sheets(tmp_path):
     assert lines[1].description == "Spot - m5.large" and "(gp2) provisioned storage" in lines[3].description
     assert {l.region_raw for l in lines} == {"ap-south-1"}                       # named by the file itself, no hint
     assert any("not itemised" in n for n in notes)
+
+
+def test_managed_services_are_not_filed_under_ec2():
+    assert bill_table._infer_service("$ 0.904 per RDS db.m6g.xlarge Multi-AZ instance hour running PostgreSQL") == "Amazon Relational Database Service"
+    assert bill_table._infer_service("On Demand DMS r6i.large Instance Hour") == "AWS Database Migration Service"
+    assert bill_table._infer_service("$0.34 per On Demand Linux c5.2xlarge Instance Hour") == "Amazon Elastic Compute Cloud"

@@ -44,10 +44,13 @@ _REGION_TEXT = sorted((k for k in REGION_BY_LOCATION if " (" in k), key=len, rev
 
 # Service from description, only for tokens that cannot mean anything else.
 _SERVICE_HINTS = (
-    (re.compile(r"Instance Hour|NAT ?Gateway|CPU Credits|^EBS\b|provisioned (storage|IOPS|throughput)|^EC2\b", re.I), "Amazon Elastic Compute Cloud"),
+    # specific managed services first: "per RDS db.m6g.xlarge ... instance hour" must not fall into the generic EC2 "Instance Hour" hint
     (re.compile(r"Cache node|ElastiCache", re.I), "Amazon ElastiCache"),
     (re.compile(r"\bRDS\b|\bAurora\b|\bdb\.[a-z0-9-]+\.[a-z0-9]+", re.I), "Amazon Relational Database Service"),
     (re.compile(r"OpenSearch|Elasticsearch", re.I), "Amazon OpenSearch Service"),
+    (re.compile(r"\bDMS\b|Database Migration", re.I), "AWS Database Migration Service"),
+    (re.compile(r"Redshift", re.I), "Amazon Redshift"),
+    (re.compile(r"Instance Hour|NAT ?Gateway|CPU Credits|^EBS\b|provisioned (storage|IOPS|throughput)|^EC2\b", re.I), "Amazon Elastic Compute Cloud"),
 )
 
 
