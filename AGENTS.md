@@ -609,7 +609,8 @@ Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
 - **Cross-lineage moves need a per-core floor (appendix L1, built 2026-12-14).** A generation digit is not comparable across vendors, so a target
   in another lineage must not fall below the source on an adapter-curated `era.rank` and on `cpu.freq_class`. This blocks m6i to m5a, m5 to m5a,
   t3 to t3a, c5 to c5a and m5zn to any standard-frequency family, and keeps m5 / m6i to m6a. t3 and t4g also carry era overrides (a T digit is not an
-  era). Cost: it removed the t3 to t3a savings that were the largest part of one small bill's headline (M9).
+  era). Cost: it removed the t3 to t3a savings that were the largest part of one small bill's headline (M9). A downgrade is not a `needs-review`
+  exception: it is a customer-confirmed saving behind the assertion `per_core_speed_lower_ok` (owner, 2026-12-14), shown as "plus if you confirm".
 - **Cross-vendor x86 at `safe` applies only to pairs that pass the capability gates**, for example a
   target with a lower storage-bandwidth baseline still fails.
 - **Flat 6-column input is the PDF loader's output**, gross before EDP and credits. Console PDFs carry
