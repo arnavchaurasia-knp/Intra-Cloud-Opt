@@ -132,6 +132,7 @@ def main(argv=None) -> int:
     ap.add_argument("--db", default=str(next(iter(sorted(SNAP.glob("aws-2*.duckdb"))), "")))
     ap.add_argument("--managed-db", default=str(next(iter(sorted(SNAP.glob("aws-managed-*.duckdb"))), "")) or None)
     ap.add_argument("--assertions"); ap.add_argument("--parameters")
+    ap.add_argument("--region-hints", help='JSON {"path substring": "region-code"} for bills whose file names no region (stamped in the report notes)')
     ap.add_argument("--out-dir", help="folder for the per-bill html/md/csv/json/xlsx files")
     ap.add_argument("--formats", default="html,md,csv,json,xlsx")
     a = ap.parse_args(argv)
@@ -141,6 +142,8 @@ def main(argv=None) -> int:
     asserts = assertion_store.load(Path(a.assertions) if a.assertions else None)
     params = parameter_store.load(Path(a.parameters) if a.parameters else None)
 
+    import json as _json
+    hints = _json.loads(Path(a.region_hints).read_text()) if a.region_hints else {}
     root = Path(a.bills_dir)
     files = sorted(p for p in root.rglob("*") if p.is_file() and not p.name.startswith("."))
     seen: dict[str, str] = {}
@@ -163,7 +166,8 @@ def main(argv=None) -> int:
             skipped.append([rel, rec.gate.outcome.value, rec.gate.reason, route_txt, ", ".join(s.evidence)])
             continue
         try:
-            rep = pipeline.run(p, cat, anchors, assertions=asserts, parameters=params)
+            hint = next((v for k, v in hints.items() if k in rel), None)
+            rep = pipeline.run(p, cat, anchors, assertions=asserts, parameters=params, region_hint=hint)
         except pipeline.InputError as e:
             skipped.append([rel, "stopped", str(e), route_txt, ""])
             continue
@@ -193,7 +197,8 @@ def main(argv=None) -> int:
         total = rep.coverage.input_total.amount
         lo, hi = rep.headline_low.amount, rep.headline_high.amount
         after = total - lo
-        summary.append([rel, sn, route_txt, rep.run_status, rep.coverage.input_total.currency, float(total),
+        gross = sum((r.amount.amount for r in rows if r.amount.amount > 0), Decimal(0))
+        summary.append([rel, sn, route_txt, rep.run_status, rep.coverage.input_total.currency, float(total), float(gross),
                         float(lo), float(hi), pct(rep.headline_share), float(after),
                         num(rep.confirmed), num(rep.potential), num(rep.confirmed_upper), num(rep.potential_upper),
                         pct(rep.unpriced_share), pct(rep.coverage.classified_share), pct(rep.coverage.actionable_share),
@@ -205,23 +210,24 @@ def main(argv=None) -> int:
             x = u.assumption
             assum.append([rel, x.id, x.missing_fact, str(x.default), x.bias.value, u.rows, float(u.amount)])
 
-    table(ws, ["File", "Sheet", "Route", "Run status", "Currency", "Bill total", "Headline saving (low)", "Headline saving (high)",
+    table(ws, ["File", "Sheet", "Route", "Run status", "Currency", "Bill total (net)", "Gross charges (positive rows)", "Headline saving (low)", "Headline saving (high)",
                "Headline % of bill", "Bill after headline", "Customer-confirmed", "If you confirm", "Confirmed (upper bound)",
                "If-you-confirm (upper bound)", "Unpriced share", "Classified share", "Actionable share", "Rows", "Optimized",
                "Already optimal", "Passthrough", "Gated", "Catalog snapshot", "Priced as of"], summary,
           {"File": 50})
     for r in range(2, ws.max_row + 1):
-        for c in ("I", "O", "P", "Q"):
+        for c in ("J", "P", "Q", "R"):
             ws[f"{c}{r}"].number_format = "0.0%"
-        for c in ("F", "G", "H", "J", "K", "L", "M", "N"):
+        for c in ("F", "G", "H", "I", "K", "L", "M", "N", "O"):
             ws[f"{c}{r}"].number_format = "#,##0.00"
     if summary:
         t = ws.max_row + 2
         ws[f"A{t}"] = "TOTAL (bills in the same currency only; headline, confirmed and if-you-confirm are different levels of proof, never added)"
         ws[f"A{t}"].font = Font(bold=True)
-        ws[f"F{t}"] = f"=SUM(F2:F{t-2})"; ws[f"G{t}"] = f"=SUM(G2:G{t-2})"; ws[f"H{t}"] = f"=SUM(H2:H{t-2})"
-        ws[f"I{t}"] = f"=IF(F{t}=0,\"\",G{t}/F{t})"; ws[f"I{t}"].number_format = "0.0%"
-        for c in ("F", "G", "H"):
+        for c in ("F", "G", "H", "I"):
+            ws[f"{c}{t}"] = f"=SUM({c}2:{c}{t-2})"
+        ws[f"J{t}"] = f"=IF(G{t}=0,\"\",H{t}/G{t})"; ws[f"J{t}"].number_format = "0.0%"
+        for c in ("F", "G", "H", "I"):
             ws[f"{c}{t}"].number_format = "#,##0.00"
 
     table(wb.create_sheet("Skipped"), ["File", "Outcome", "Reason", "Route", "Router evidence"], skipped, {"File": 50, "Reason": 70})
