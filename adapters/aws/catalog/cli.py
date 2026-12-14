@@ -56,6 +56,7 @@ def main(argv=None) -> int:
     m.add_argument("--rds", required=True); m.add_argument("--elasticache", required=True); m.add_argument("--opensearch", required=True)
     m.add_argument("--dynamodb", help="AmazonDynamoDB version (table-class rates for the DynamoDB lever)")
     m.add_argument("--lambda-version", help="AWSLambda version (Arm and x86 duration rates for the Lambda lever)")
+    m.add_argument("--s3", help="AmazonS3 version (storage-class and retrieval rates for the S3 levers)")
     m.add_argument("--regions", nargs="+", required=True); m.add_argument("--raw-root", default=str(ROOT / "data" / "raw"))
     m.add_argument("--out", required=True)
     a = sub.add_parser("accept"); a.add_argument("--db", required=True); a.add_argument("--region", default="us-east-1")
@@ -75,6 +76,8 @@ def main(argv=None) -> int:
             versions["AmazonDynamoDB"] = args.dynamodb
         if args.lambda_version:
             versions["AWSLambda"] = args.lambda_version
+        if args.s3:
+            versions["AmazonS3"] = args.s3
         raw = {(o, r): Path(args.raw_root) / o / v / r / "index.csv" for o, v in versions.items() for r in args.regions}
         urls = {(o, r): f"https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{o}/{versions[o]}/{r}/index.csv" for o, r in raw}
         entry = managed.build_snapshot(raw, versions, Path(args.out), urls)

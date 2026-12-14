@@ -35,8 +35,8 @@ from core.schema.offer import Catalog, Meter, Offer
 
 LOADER_VERSION = "1"
 OFFERS = {"AmazonRDS": "managed.db", "AmazonElastiCache": "managed.cache", "AmazonES": "managed.search",
-          "AmazonDynamoDB": "managed.rate", "AWSLambda": "managed.rate"}
-RATE_OFFERS = ("AmazonDynamoDB", "AWSLambda")          # usage-priced services: only the rates the levers need, never twinned
+          "AmazonDynamoDB": "managed.rate", "AWSLambda": "managed.rate", "AmazonS3": "managed.rate"}
+RATE_OFFERS = ("AmazonDynamoDB", "AWSLambda", "AmazonS3")          # usage-priced services: only the rates the levers need, never twinned
 LICENCES = {"No license required": "none", "License included": "included"}
 _RDS_UT = re.compile(r"^(?:[A-Z0-9]+-)?(InstanceUsage|Multi-AZUsage|Multi-AZClusterUsage|InstanceUsageIOOptimized):(db\.[a-z0-9-]+\.[a-z0-9]+)$")
 _AURORA_RATE_UT = re.compile(r"^(?:[A-Z0-9]+-)?Aurora:(StorageUsage|IO-OptimizedStorageUsage|ServerlessV2Usage|ServerlessV2IOOptimizedUsage)$")
@@ -48,6 +48,12 @@ _DDB_UT = re.compile(r"^(?:[A-Z]{2,4}\d-)?(IA-)?(TimedStorage-ByteHrs|ReadReques
 _DDB_KIND = {"TimedStorage-ByteHrs": "storage", "ReadRequestUnits": "read", "WriteRequestUnits": "write", "ReplWriteRequestUnits": "replwrite",
              "ReadCapacityUnit-Hrs": "rcu", "WriteCapacityUnit-Hrs": "wcu", "ReplWriteCapacityUnit-Hrs": "replwcu"}
 _LAMBDA_UT = re.compile(r"^(?:[A-Z]{2,4}\d-)?Lambda-(Provisioned-)?GB-Second(-ARM)?$")
+# S3: storage (Standard, Reduced Redundancy, Standard-IA, Glacier Instant Retrieval) and the per-GB retrieval fees of the two infrequent classes.
+# Usage types carry a region prefix such as APS3- or, for Ireland, EU-.
+_S3_UT = re.compile(r"^(?:EU-|[A-Z]{2,4}\d-)?(TimedStorage-ByteHrs|TimedStorage-RRS-ByteHrs|TimedStorage-SIA-ByteHrs|TimedStorage-GIR-ByteHrs|"
+                    r"Retrieval-SIA|Retrieval-GIR)$")
+_S3_REF = {"TimedStorage-ByteHrs": "s3_storage/standard", "TimedStorage-RRS-ByteHrs": "s3_storage/rrs", "TimedStorage-SIA-ByteHrs": "s3_storage/sia",
+           "TimedStorage-GIR-ByteHrs": "s3_storage/gir", "Retrieval-SIA": "s3_retrieval/sia", "Retrieval-GIR": "s3_retrieval/gir"}
 
 _SCHEMA = """
 create table meta(key varchar, value varchar);
@@ -101,6 +107,9 @@ def _usage_rate_rows(path: Path, offer: str, region: str):
         if offer == "AmazonDynamoDB":
             m = _DDB_UT.match(ut or "")
             ref = f"ddb_{_DDB_KIND[m.group(2)]}/{'ia' if m.group(1) else 'standard'}" if m else None
+        elif offer == "AmazonS3":
+            m = _S3_UT.match(ut or "")
+            ref = _S3_REF[m.group(1)] if m else None
         else:
             m = _LAMBDA_UT.match(ut or "")
             ref = f"lambda_{'provisioned' if m.group(1) else 'duration'}/{'arm' if m.group(2) else 'x86'}" if m else None

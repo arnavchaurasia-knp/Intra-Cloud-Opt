@@ -99,6 +99,26 @@
       "defects": 0,
       "excluded": 29831,
       "offers": 3103
+    },
+    "AmazonS3/ap-northeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 6
+    },
+    "AmazonS3/ap-south-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 6
+    },
+    "AmazonS3/ap-southeast-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 6
+    },
+    "AmazonS3/us-east-1": {
+      "defects": 0,
+      "excluded": 0,
+      "offers": 6
     }
   },
   "files": [
@@ -241,6 +261,34 @@
       "region": "us-east-1",
       "sha256": "ed58b3d7bd532b8eb28c6a34df2725acfe57f99f611990169b1fe8da88a9275d",
       "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261211215908/us-east-1/index.csv"
+    },
+    {
+      "bytes": 184255,
+      "offer": "AmazonS3",
+      "region": "ap-northeast-1",
+      "sha256": "90718aa328a96e521757b174a82bd6c54a106a91e4338dfd6c5a05e302086d28",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261210175531/ap-northeast-1/index.csv"
+    },
+    {
+      "bytes": 181542,
+      "offer": "AmazonS3",
+      "region": "ap-south-1",
+      "sha256": "6569d450dfb6a58422b79e8935a2d62d4897bef61a16cbcd51ed1f9e8553288b",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261210175531/ap-south-1/index.csv"
+    },
+    {
+      "bytes": 186607,
+      "offer": "AmazonS3",
+      "region": "ap-southeast-1",
+      "sha256": "f975c9d588f2b8d0b0084116c9db1faee8a763e4a2527173491ef08f4916ea98",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261210175531/ap-southeast-1/index.csv"
+    },
+    {
+      "bytes": 165386,
+      "offer": "AmazonS3",
+      "region": "us-east-1",
+      "sha256": "99f47e3f4c373613dbc3743e9d8e07d066010366a62436db87ee4fc4a2207b78",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/20261210175531/us-east-1/index.csv"
     }
   ],
   "loader_version": "1",
@@ -249,7 +297,8 @@
     "AmazonDynamoDB": "2026-12-10T17:54:51Z",
     "AmazonES": "2026-12-10T17:55:08Z",
     "AmazonElastiCache": "2026-12-10T17:55:11Z",
-    "AmazonRDS": "2026-12-11T21:59:08Z"
+    "AmazonRDS": "2026-12-11T21:59:08Z",
+    "AmazonS3": "2026-12-10T17:55:31Z"
   },
   "regions": [
     "ap-northeast-1",
@@ -257,12 +306,13 @@
     "ap-southeast-1",
     "us-east-1"
   ],
-  "snapshot_hash": "a15dcf41630ebceb7d9369aac587275bf7ac3a38b2c8f82fb8fdd248d04feda4",
+  "snapshot_hash": "d964828b76bac0c2bf300f782fec0a7e5fa80139e65e108237a2ffeaf1645214",
   "versions": {
     "AWSLambda": "20261210235912",
     "AmazonDynamoDB": "20261210175451",
     "AmazonES": "20261210175508",
     "AmazonElastiCache": "20261210175511",
-    "AmazonRDS": "20261211215908"
+    "AmazonRDS": "20261211215908",
+    "AmazonS3": "20261210175531"
   }
 }

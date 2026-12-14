@@ -16,6 +16,16 @@ Sources (D-PRICING-TRUTH), all checked 2026-12-10 / 2026-12-14 against the provi
                         as the way to decide. The rates (storage, on-demand and provisioned requests, replicated writes) are read per region from
                         the public DynamoDB Price List (Mumbai 2026-12-10: storage 0.285 -> 0.114, write units 0.71 -> 0.89 per million). Both
                         directions are computed from the bill, so a table that is on Standard-IA with heavy traffic is told to move back.
+  S3 Reduced Redundancy https://aws.amazon.com/s3/pricing/ and the public S3 Price List (2026-12-10): AWS has deprecated the class and, in some regions,
+                        prices it ABOVE Standard (us-east-1 0.024 vs 0.023, Tokyo 0.0264 vs 0.025), while Mumbai and Singapore price it below (0.024
+                        vs 0.025): the lever reads the region's own rates and claims nothing where Standard is dearer. Standard has strictly higher
+                        durability, so moving up is not a downgrade.
+  S3 infrequent access  Standard-IA (0.0125 + 0.01 per GB retrieved) and Glacier Instant Retrieval (0.004 + 0.03 per GB retrieved) against Standard
+                        (0.023, no retrieval fee), us-east-1 rates; per bucket from the bill's own storage and retrieval lines (CUR resource id),
+                        so a bucket retrieved heavily enough is cheaper on Standard. Requests, minimum-duration and 128 KB minimum-size charges are not
+                        modelled (the first two usually favour moving to Standard; a one-time early-delete fee can apply when objects leave early).
+  NAT gateway idle      a NAT gateway (CUR resource id) whose hours are billed while the bytes it processed are at most 1 GB: the hourly charge is
+                        the saving. It may be a deliberate standby for another zone: confirm the routes first. Per gateway needs CUR input.
   Lambda on Arm         https://aws.amazon.com/lambda/pricing/ ; the duration rate (on-demand and provisioned concurrency) is read per region from the
                         public Lambda Price List (Arm is 20% below x86 in every region loaded, requests are priced alike). Whether the code and its
                         layers run on arm64 is not on a bill, so the saving waits for the customer's assertion (K3: Lambda stays gated).
@@ -54,6 +64,16 @@ def _valkey_cut(catalog, itype: str, region: str) -> tuple[Decimal, str]:
     return VALKEY_DISCOUNT, "the pricing page's node-based figure"
 
 
+NAT_IDLE_GB = D(1)                                # at most this many GB processed in the whole period counts as no traffic
+_NAT = re.compile(r"^NatGateway-(Hours|Bytes)$")
+_S3_LINE = re.compile(r"^(TimedStorage-SIA-ByteHrs|TimedStorage-GIR-ByteHrs|Retrieval-SIA|Retrieval-GIR)$")
+
+
+def _strip_any_prefix(usage_type: str) -> str:
+    """Usage type without its region prefix: APS3- and the like, and S3's EU- for Ireland."""
+    return re.sub(r"^(EU-|[A-Z]{2,4}\d-)", "", usage_type or "")
+
+
 _DDB_LINE = re.compile(r"^(IA-)?(TimedStorage-ByteHrs|ReadRequestUnits|WriteRequestUnits|ReplWriteRequestUnits|ReadCapacityUnit-Hrs|"
                        r"WriteCapacityUnit-Hrs|ReplWriteCapacityUnit-Hrs)$")
 _DDB_KIND = {"TimedStorage-ByteHrs": "storage", "ReadRequestUnits": "read", "WriteRequestUnits": "write", "ReplWriteRequestUnits": "replwrite",
@@ -78,6 +98,12 @@ LEVERS = {l.id: l for l in (
           "lever.extended_support", derive_effort(EffortAttrs(rollback="none_for_live")), confirm_key="engine_upgrade_ok"),
     Lever("cache_engine_switch", "Switch the Redis OSS engine to Valkey", LeverKind.CUSTOMER_CONFIRMATION,
           "lever.cache_engine_switch", derive_effort(EffortAttrs(interruption="failover_seconds")), confirm_key="engine_compat_ok"),
+    Lever("s3_rrs_to_standard", "Move Reduced Redundancy objects to Standard", LeverKind.BILL_EVIDENCE, "lever.s3_rrs_to_standard",
+          derive_effort(EffortAttrs(data_copy=True))),
+    Lever("s3_ia_retrieval_heavy", "Move this bucket's infrequent-access data back to Standard", LeverKind.BILL_EVIDENCE,
+          "lever.s3_ia_retrieval_heavy", derive_effort(EffortAttrs(data_copy=True))),
+    Lever("nat_gateway_idle", "Delete (or review) a NAT gateway that processed no traffic", LeverKind.BILL_EVIDENCE, "lever.nat_gateway_idle",
+          derive_effort(EffortAttrs(rollback="redeploy"))),
     Lever("dynamodb_table_class", "Change the DynamoDB table class", LeverKind.BILL_EVIDENCE, "lever.dynamodb_table_class",
           derive_effort(EffortAttrs())),
     Lever("lambda_arm", "Run this Lambda function on Arm", LeverKind.CUSTOMER_CONFIRMATION, "lever.lambda_arm",
@@ -107,6 +133,8 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
     aurora: dict[tuple, dict] = {}
     ddb: dict[str, list] = {}
     skip_tables: set[str] = set()
+    s3_buckets: dict[str, list] = {}
+    nat: dict[str, dict] = {}
     for row_id, g in groups:
         l = g[0]
         probe = _probe(l)
@@ -114,6 +142,23 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
         if cost <= 0 or l.line_type in ("Credit", "Refund", "Tax", "Discount", "EdpDiscount", "PrivateRateDiscount"):
             continue
         svc = canonical_service(l.service, l.product_code)
+        nm = _NAT.match(_strip_any_prefix(l.usage_type))
+        if nm and l.resource_id:                              # a NAT gateway's hours and its processed bytes share a resource id
+            d = nat.setdefault(l.resource_id, {"hours": [], "gb": D(0), "region": _region(l)})
+            if nm.group(1) == "Hours":
+                d["hours"].append((row_id, cost))
+            else:
+                d["gb"] += sum((x.quantity for x in g), D(0))
+            continue
+        if svc == "s3":
+            sm = _S3_LINE.match(_strip_any_prefix(l.usage_type))
+            if re.search(r"TimedStorage-RRS-ByteHrs|Reduced Redundancy", probe, re.I) and re.search(r"storage", probe, re.I):
+                f = _rrs_finding(row_id, g, _region(l), catalog, currency)
+                if f is not None:
+                    out.append(f)
+            elif sm and l.resource_id:
+                s3_buckets.setdefault(l.resource_id, []).append((row_id, sm.group(1), cost, sum((x.quantity for x in g), D(0)), _region(l)))
+            continue
         if _IDLE.search(probe):
             out.append(Finding("idle_public_address", row_id, f"line:{row_id}", Money(cost, currency),
                                "the bill charges for an address that is not attached to anything",
@@ -173,6 +218,19 @@ def detect(groups: list[tuple[str, list]], currency: str, catalog=None) -> list[
             elif _AURORA_INSTANCE.search(probe):
                 d = managed.decode("rds", l.usage_type, l.description)
                 a["instance"].append((row_id, cost, d.offer_ref if isinstance(d, managed.Decoded) else None))
+    for rid, d in nat.items():
+        if d["hours"] and d["gb"] <= NAT_IDLE_GB:
+            row_id = max(d["hours"], key=lambda t: t[1])[0]
+            cost = sum((c for _r, c in d["hours"]), D(0))
+            out.append(Finding("nat_gateway_idle", row_id, f"line:{row_id}", Money(cost, currency),
+                               f"this NAT gateway was billed {cost:,.2f} for hours but processed {d['gb']:,.2f} GB all period",
+                               evidence=f"gateway {rid.rsplit('/', 1)[-1]}",
+                               caveats=("It may be a deliberate standby for another zone: confirm no route table sends traffic to it before deleting",
+                                        "Its Elastic IP, if any, is billed separately and is not counted here")))
+    for rid, items in s3_buckets.items():
+        f = _s3_bucket_finding(rid, items, catalog, currency)
+        if f is not None:
+            out.append(f)
     for rid, items in ddb.items():
         f = _ddb_finding(rid, items, catalog, currency) if rid not in skip_tables else None
         if f is not None:
@@ -279,3 +337,45 @@ def _ddb_finding(rid: str, items: list, catalog, currency: str) -> Finding | Non
                    caveats=("Based on this billing period: if the access pattern changes the cheaper class can change",
                             "AWS allows at most two table class updates per table in 30 days; same performance, durability and availability, no code change",
                             "The free tier and reserved capacity are not modelled"))
+
+
+def _rrs_finding(row_id: str, g: list, region: str, catalog, currency: str) -> Finding | None:
+    """Reduced Redundancy storage billed above what the same GB would cost on Standard in this region (catalog rates, first tier of each)."""
+    if catalog is None:
+        return None
+    std, rrs = catalog.get("s3_storage/standard", region), catalog.get("s3_storage/rrs", region)
+    if std is None or rrs is None or rrs.meters[0].rate.amount <= std.meters[0].rate.amount:
+        return None                                              # Standard is not cheaper here: nothing is claimed
+    cut = D(1) - std.meters[0].rate.amount / rrs.meters[0].rate.amount
+    return Finding("s3_rrs_to_standard", row_id, f"line:{row_id}", Money(_base(g) * cut, currency),
+                   f"Reduced Redundancy is a class AWS has deprecated and here it is priced above Standard ({rrs.meters[0].rate.amount} against "
+                   f"{std.meters[0].rate.amount} per GB-month); Standard also has far higher durability",
+                   evidence="line is Reduced Redundancy storage",
+                   caveats=("Objects are moved by copying them in place or with a lifecycle rule; Standard has no minimum duration, so no early-delete fee",))
+
+
+def _s3_bucket_finding(rid: str, items: list, catalog, currency: str) -> Finding | None:
+    """One bucket's Standard-IA and Glacier Instant Retrieval storage and retrieval charges against the same GB on Standard."""
+    if catalog is None:
+        return None
+    region = items[0][4]
+    std = catalog.get("s3_storage/standard", region)
+    if std is None or not any(k.startswith("TimedStorage") for _r, k, *_ in items):
+        return None
+    current, on_std, storage_gb = D(0), D(0), D(0)
+    for _row, kind, cost, qty, _rg in items:
+        current += cost
+        if kind.startswith("TimedStorage"):
+            on_std += qty * std.meters[0].rate.amount
+            storage_gb += qty
+    saving = current - on_std
+    if saving <= 0:
+        return None
+    anchor = max((t for t in items if t[1].startswith("TimedStorage")), key=lambda t: t[2])[0]
+    retr = sum((c for _r, k, c, _q, _g in items if k.startswith("Retrieval")), D(0))
+    return Finding("s3_ia_retrieval_heavy", anchor, f"s3:{rid}", Money(saving, currency),
+                   f"this bucket's infrequent-access storage and retrieval fees are {current:,.2f} (retrieval {retr:,.2f}) for {storage_gb:,.0f} GB; "
+                   f"the same GB on Standard would cost {on_std:,.2f} at the first-tier rate, with no retrieval fee",
+                   evidence=f"bucket {rid.rsplit(':', 1)[-1]}",
+                   caveats=("Request prices, minimum-duration and 128 KB minimum-size charges are not modelled",
+                            "Objects leaving the class early can incur a one-time early-delete fee"))
