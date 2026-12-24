@@ -147,6 +147,21 @@ def _cells(path: Path):
     return head, [[c.strip() for c in r] for r in allrows[1:] if any(c.strip() for c in r)], []
 
 
+_FOREIGN = re.compile(r"(?:^|_)(inr|eur|gbp|jpy|aud|cad|sgd|cny|brl)(?:_|$)", re.I)
+
+
+def _require_usd(head: list[str], rows: list[list[str]]) -> None:
+    """Refuse a table that says it is in another currency: an amount column named for it, or a currency column holding it."""
+    codes = {m.group(1).upper() for h in head if re.search(r"cost|amount|total", h) and (m := _FOREIGN.search(h))}
+    for i, h in enumerate(head):
+        if h in ("currency", "currency_code"):
+            codes |= {r[i].upper() for r in rows if i < len(r) and r[i]} - {"USD"}
+    codes |= {name for i, h in enumerate(head) if h in _COST for r in rows if i < len(r)
+              for sign, name in (("₹", "INR"), ("€", "EUR"), ("£", "GBP")) if sign in r[i]}
+    if codes:
+        raise TableError(f"unsupported_currency: the bill is in {', '.join(sorted(codes))}; only USD bills can be priced")
+
+
 def _dec(s: str) -> Decimal | None:
     s = (s or "").replace(",", "").replace("$", "").strip()
     if s in ("", "None", "-"):
@@ -205,6 +220,7 @@ def parse(path: Path, region_hint: str | None = None) -> list[BillLine]:
 
 def parse_with_notes(path: Path, region_hint: str | None = None) -> tuple[list[BillLine], list[str]]:
     head, rows, read_notes = _cells(path)
+    _require_usd(head, rows)
     col = {h: i for i, h in enumerate(head) if h}
 
     def pick(names):

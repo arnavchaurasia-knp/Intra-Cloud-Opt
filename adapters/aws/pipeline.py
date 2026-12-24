@@ -31,6 +31,7 @@ from adapters.aws.classify import classify
 from adapters.aws.region import region_from_usage_type
 from adapters.aws.catalog import loader
 from adapters.aws.catalog import managed as mcatalog
+from adapters.aws.parameters import REGISTRY as PARAMETER_REGISTRY
 from core.anchors import load_anchors
 from core.assertions import store as assertion_store
 from core.assume import parameters as parameter_store
@@ -97,7 +98,10 @@ def _read(path: Path, region_hint: str | None = None, notes: list | None = None)
         raise InputError(f"{rec.gate.outcome.value}: {rec.gate.reason}")
     shape = rec.sniff.shape
     if shape == "cur":
-        return Shape.CUR, bill_cur.parse(path)
+        try:
+            return Shape.CUR, bill_cur.parse(path)
+        except bill_cur.CurrencyError as e:
+            raise InputError(str(e))
     if shape == "flat_6col":
         return Shape.FLAT_6COL, bill_flat.parse(path)
     if shape == "labelled_lines":
@@ -169,6 +173,49 @@ def _options(res, catalog, region, src_caps, limit=4):
 def _gated_vm(res) -> str:
     return "; ".join(f"{x.offer_ref.split('/')[0]} ({x.reason} at {x.gate}; would save {x.potential_saving.amount:,.2f})"
                      for x in res.rejected if x.potential_saving is not None)[:400]
+
+
+ASSERTION_KEYS = frozenset({"isa_compatible", "engine_supports_target_class", "engine_upgrade_ok", "engine_compat_ok",
+                            "per_core_speed_lower_ok", "local_disk_replaceable", "burst_not_needed", "large_io_throughput_unused",
+                            "s3_data_infrequently_accessed"})
+
+
+def load_facts(assertions_path: str | None, parameters_path: str | None, now: datetime | None = None):
+    """The --assertions and --parameters files, checked as a whole before any bill runs. A file the operator named must take effect:
+    a wrong path, unknown key, missing scope id or out-of-range number is an InputError, never a silent no-op."""
+    now = now or datetime.now(timezone.utc)
+    out = []
+    for flag, path, section, store in (("--assertions", assertions_path, "assertions", assertion_store),
+                                       ("--parameters", parameters_path, "parameters", parameter_store)):
+        if not path:
+            out.append([])
+            continue
+        try:
+            if not Path(path).is_file():
+                raise ValueError("no such file")
+            raw = json.loads(Path(path).read_text())
+            if not isinstance(raw, dict) or set(raw) != {section} or not isinstance(raw[section], list):
+                raise ValueError(f'expected {{"{section}": [...]}}')
+            records = store.load(Path(path))
+            for r in records:
+                if section == "assertions":
+                    if r.key not in ASSERTION_KEYS:
+                        raise ValueError(f"unknown assertion key {r.key!r}; known: {', '.join(sorted(ASSERTION_KEYS))}")
+                    since = r.asserted_at
+                else:
+                    parameter_store.validate(PARAMETER_REGISTRY, r.key, r.value)
+                    since = r.set_at
+                if r.scope_kind != "all" and r.scope_id in ("", "*"):
+                    raise ValueError(f"{r.key}: scope {r.scope_kind!r} needs a scope_id")
+                for stamp in (since, r.expires_at):
+                    if stamp:
+                        datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                if since and datetime.fromisoformat(since.replace("Z", "+00:00")).replace(tzinfo=timezone.utc) > now:
+                    raise ValueError(f"{r.key}: dated {since}, which is in the future")
+        except (ValueError, TypeError, KeyError, ArithmeticError) as e:
+            raise InputError(f"bad {flag} file {path}: {e}")
+        out.append(records)
+    return tuple(out)
 
 
 def load_scope(path: Path = SCOPE) -> dict:
@@ -508,6 +555,9 @@ def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None,
         common = dict(lever=lv.id, effort=lv.effort, recommended=lv.label, upper_bound=lv.upper_bound,
                       assumptions=tuple(dict.fromkeys(tuple(base.assumptions) + f.assumptions)), provenance=(base.provenance + "; " if base.provenance else "") +
                       "basis=on_demand list; lever=" + lv.id + "; " + why, caveats=caveats, bucket=base.bucket)
+        if base.status == "optimized" and base.saving_low is not None and pl.placement is not lever_registry.Placement.HEADLINE:
+            by_row[f.anchor_row] = _add_over_counted(base, f, lv, pl.placement, first[f.anchor_row], why)
+            continue
         if pl.placement is lever_registry.Placement.HEADLINE:
             by_row[f.anchor_row] = dataclasses.replace(base, status="optimized", reason="", saving_low=f.saving, saving_high=f.saving,
                                                        confidence="safe", **common)
@@ -521,6 +571,25 @@ def _apply_levers(rows, group_rows, cur, anchors, assertions, now, catalog=None,
             by_row[f.anchor_row] = dataclasses.replace(base, status="gated", reason=f"needs_confirmation:{key}", potential_saving=f.saving,
                                                        confirm_key=key, confirm_scope=scope, confidence="needs-review", **common)
     return [by_row[r.row_id] for r in rows]
+
+
+def _add_over_counted(base, f, lv, placement, line, why):
+    """A locked lever on a row that already counts a saving: the counted saving stays, and only what the lever would save ON TOP of it
+    goes to the confirmed or potential subtotal (the two moves claim the same money, so they are never added in full)."""
+    zero = Money.zero(f.saving.currency)
+    confirmed, potential = base.confirmed_saving or zero, base.potential_saving or zero
+    extra = f.saving - base.saving_low
+    note = f"{lv.label}: saves {f.saving.amount:,.2f} instead of {base.saving_low.amount:,.2f} (not additive)"
+    changes = {"alternatives": base.alternatives + (note,), "provenance": base.provenance + "; " + note + "; " + why}
+    if placement is lever_registry.Placement.CONFIRMED and confirmed < extra:
+        left = confirmed + potential - extra
+        changes.update(confirmed_saving=extra, potential_saving=left if zero < left else None)
+        if not zero < left:
+            changes.update(confirm_key="", confirm_scope=None)
+    elif placement is lever_registry.Placement.POTENTIAL and confirmed + potential < extra:
+        scope = ("resource", line.resource_id) if line.resource_id else ("group", f.lever_id)
+        changes.update(potential_saving=extra - confirmed, confirm_key=lv.confirm_key or "region_rates_verified", confirm_scope=scope)
+    return dataclasses.replace(base, **changes)
 
 
 def _potential_if_confirmed(res, already: Money, scope=("all", "*")) -> dict:
@@ -623,9 +692,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
     try:
-        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS),
-                                  assertions=assertion_store.load(Path(a.assertions) if a.assertions else None),
-                                  parameters=parameter_store.load(Path(a.parameters) if a.parameters else None))))
+        assertions, parameters = load_facts(a.assertions, a.parameters)
+        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS), assertions=assertions, parameters=parameters)))
     except InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

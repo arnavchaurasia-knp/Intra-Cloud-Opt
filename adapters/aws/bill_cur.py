@@ -61,10 +61,17 @@ def _ts(s: str | None) -> datetime | None:
         return None
 
 
+class CurrencyError(ValueError):
+    """The bill is not in USD: the price lists are USD and no exchange rate is assumed."""
+
+
 def parse(path: Path) -> list[BillLine]:
     out = []
     for i, raw in enumerate(_rows(path), start=1):
         r = {norm_header(k): (v or "").strip() for k, v in raw.items()}
+        code = r.get("line_item_currency_code", "").upper()
+        if code and code != "USD":
+            raise CurrencyError(f"unsupported_currency: the bill is in {code}; only USD bills can be priced")
         region = r.get("product_region_code") or r.get("product_region") or ""
         out.append(BillLine(
             row_id=r.get("identity_line_item_id") or f"C{i:03d}", shape=Shape.CUR,

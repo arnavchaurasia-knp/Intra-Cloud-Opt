@@ -31,8 +31,6 @@ from adapters.aws import pipeline                                # noqa: E402
 from adapters.aws.catalog import managed as mcatalog             # noqa: E402
 from adapters.registry import ROUTES, SIGNATURES                 # noqa: E402
 from core.anchors import load_anchors                            # noqa: E402
-from core.assertions import store as assertion_store             # noqa: E402
-from core.assume import parameters as parameter_store            # noqa: E402
 from core.route.gate import route                                # noqa: E402
 from core.schema.route_record import GateOutcome                 # noqa: E402
 
@@ -139,8 +137,11 @@ def main(argv=None) -> int:
 
     cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
     anchors = load_anchors(pipeline.ANCHORS)
-    asserts = assertion_store.load(Path(a.assertions) if a.assertions else None)
-    params = parameter_store.load(Path(a.parameters) if a.parameters else None)
+    try:
+        asserts, params = pipeline.load_facts(a.assertions, a.parameters)
+    except pipeline.InputError as e:
+        print(f"STOP: {e}", file=sys.stderr)
+        return 2
 
     import json as _json
     hints = _json.loads(Path(a.region_hints).read_text()) if a.region_hints else {}
