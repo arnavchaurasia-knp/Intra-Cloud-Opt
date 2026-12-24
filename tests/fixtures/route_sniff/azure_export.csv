@@ -1,0 +1,2 @@
+SubscriptionId,MeterCategory,MeterName,ResourceGroup,UsageDateTime,CostInBillingCurrency
+SYNTH-AZ-0,Virtual Machines,D2s v3,synth-rg,2026-01-01,0.00

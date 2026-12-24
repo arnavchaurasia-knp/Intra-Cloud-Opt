@@ -1,0 +1,2 @@
+Service,Custom Usage Type,Region,Usage Quantity,Unit,Cost ($)
+Amazon EC2,BoxUsage:m5.xlarge,us-east-1,0,Hrs,0.00

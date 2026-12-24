@@ -10,9 +10,15 @@ taken so far and the architecture we drew. Harsh — and Prashant — are expect
 challenge it, add possibilities, and tweak. Sections marked **OPEN** are explicitly
 for that.
 
-> Status of this doc: blueprint. No code ported yet. The scaffold here is structure +
-> interfaces + this blueprint. The "Reuse map" section names the exact files in
-> `cur-web` to port and how to change them.
+> Status of this doc (2026-12-14): blueprint plus a working AWS→AWS slice. Built and tested: the
+> agnostic core, the AWS catalog snapshot, CUR / flat / PDF ingest with the content router, the
+> gp2→gp3 and EC2 like-for-like options, the report and a local viewer. Not built: assumptions
+> register, levers (including the deprecated-version surcharge check), customer assertions, the
+> block performance model (K2). Struck-through text (~~like this~~) is done or closed; what moved to
+> a later version is listed once in section 15.6. See `docs/BUILD_SCOPE.md` for the build plan.
+> **Precedence:** section 13 wins over sections 0-12. Section 14 items marked *proposed* do not
+> override anything until confirmed. **Section 15 (2026-12-14, Prashant's scope steer) narrows
+> scope for now and wins over everything above where they conflict.**
 
 ---
 
@@ -51,33 +57,24 @@ AWS twin rules. Everything downstream is shared.
 Each resource flows through candidate generation, then is resolved three ways. The
 three are **parallel resolutions of the same candidate set**, not three codebases.
 
-```
-  CUR / bills ─▶ INGEST (shared) ─▶ canonical ResourceUsage
-                                         │
-                                         ▼
-                              CANDIDATE GENERATOR  ◀── per-cloud adapter (aws_same_cloud)
-                              emits VALID twins only   each twin carries a perf-equivalence proof
-                                         │
-                                         ▼
-                              PRICING ENGINE (shared) — rank valid twins by $
-                                         │
-             ┌───────────────────────────┼───────────────────────────┐
-             ▼                            ▼                           ▼
-   PIPELINE 1: cheapest-optimal   PIPELINE 2: availability-aware   PIPELINE 3: discounted
-   global cheapest valid twin     cheapest twin ACTUALLY offered   same as 1/2 but on the
-   (ignores availability)         in region; not offered →         committed/effective basis
-                                  next cheapest (shared fallback)   (SP/RI ↔ SP/RI), never crossed
-                                         │
-                                         ▼
-                              OUTPUT / REPORT — current → recommended, $ saved,
-                              perf proof, availability status, provenance (§5)
+```mermaid
+flowchart TD
+    A["CUR / bills"] --> B["INGEST (shared)"]
+    B --> C["Canonical ResourceUsage"]
+    C --> D["CANDIDATE GENERATOR<br/>per-cloud adapter: aws_same_cloud<br/>emits VALID twins only,<br/>each with a perf-equivalence proof"]
+    D --> E["PRICING ENGINE (shared)<br/>rank valid twins by $"]
+    E --> P1["PIPELINE 1<br/>cheapest-optimal"]
+    E --> P2["PIPELINE 2<br/>availability-aware"]
+    P1 --> R["OUTPUT / REPORT<br/>current to recommended, $ saved,<br/>perf proof, availability, provenance (section 5)"]
+    P2 --> R
 ```
 
-**Pipeline 3 note:** discounted is NOT a lookup of a market rate. An SP/RI "price"
-depends on term (1yr/3yr), payment (all/partial/no upfront), and coverage. Pipeline 3
-MUST stamp its assumption set on every number (e.g. "3yr no-upfront compute SP") or
-"discounted" means different things on different rows. Reuse the existing `od_basis`
-machinery and assumptions config.
+| Pipeline | What it picks | Basis |
+|---|---|---|
+| **1. Cheapest-optimal** | Cheapest valid twin anywhere in the region. Ignores availability. | On-Demand vs On-Demand |
+| **2. Availability-aware** | Cheapest twin actually offered in the region. If not offered, next cheapest (shared fallback). | On-Demand vs On-Demand |
+
+**Pipeline 3 (discounted basis, SP/RI) is deferred;** see section 15.6. Pipelines 1 and 2 are On-Demand only.
 
 ---
 
@@ -114,6 +111,21 @@ Example: source `m5.xlarge` (x86, 4 vCPU, 16 GB); candidates `m7g.xlarge` (ARM, 
 and `m7i.xlarge` (x86, $120). If the workload is x86-only, `m7g` is *removed before
 ranking* — the honest cheapest valid answer is `m7i` at $120, not the $100 box that
 won't run. Never score an invalid twin lower; drop it.
+
+Filter order, as a flow (a twin that fails any step is dropped, never scored lower):
+
+```mermaid
+flowchart LR
+    S["Every instance type<br/>in the source region"] --> G1["1. Architecture<br/>(ARM needs arch_compatible)"]
+    G1 --> G2["2. Engine / licence<br/>(managed services)"]
+    G2 --> G3["3. Capability<br/>(vCPU, memory, IOPS, ...)"]
+    G3 --> G4["4. Bundle add-back<br/>(D-BUNDLE)"]
+    G4 --> V["Valid twins"]
+    V --> RK["Rank by price"]
+    G1 -. fails .-> X["Dropped"]
+    G2 -. fails .-> X
+    G3 -. fails .-> X
+```
 
 ARM is a **hard gate**: a twin is invalid and never emitted if source is x86 and
 target is Graviton unless `arch_compatible=true` is explicitly set on that resource.
@@ -201,8 +213,7 @@ Per resource, reconciling to 100% of spend (D-COVERAGE):
 - **recommended twin** (Pipeline 1: cheapest-optimal)
 - **available twin** (Pipeline 2: cheapest actually offered in-region)
 - **cheapest-by-region** (advisory — see below; anchor-gated per D-ANCHORS)
-- **discounted twin + basis label** (Pipeline 3)
-- **$ saved** (OD basis) and **$ saved (discounted basis)** — never cross bases
+- **$ saved** (On-Demand basis)
 - **migration effort** badge (D-EFFORT)
 - **confidence** badge (D-CONFIDENCE)
 - **status**: optimized / already-optimal / passthrough(reason)
@@ -245,16 +256,12 @@ These are credibility-critical. Ranked by the failure they prevent.
 
 ## 9. Suggested sequencing
 
-1. **Finalize canonical `ResourceUsage`** after studying the AWS CUR schema
-   (OPEN-IR). Small, unblocks everything.
-2. **`aws_same_cloud` generator for EBS `gp2→gp3` only** — ship end-to-end through all
-   three pipelines. Fast win, proves the architecture.
-3. Add **EC2 gen-bumps + Graviton** (Graviton behind the ARM hard gate).
-4. Extend to **RDS**, then **ElastiCache**, each with its own availability + engine/
-   license check.
-5. **Refactor the existing GCP path onto the adapter interface** — now AWS→AWS and
-   AWS→GCP are two configs of one engine; codebases unify. (Harsh's end-state from the
-   Slack thread.)
+> Superseded by section 14.6 and `docs/BUILD_SCOPE.md` (kept below as the original order).
+
+1. ~~**Finalize canonical `ResourceUsage`** after studying the AWS CUR schema (OPEN-IR).~~ *Done: locked by D-IR-LOCK; the code carries a subset (see 14.2).*
+2. ~~**`aws_same_cloud` generator for EBS `gp2→gp3` only**, end-to-end through Pipelines 1 and 2.~~ *Done (M2).*
+3. ~~Add **EC2 gen-bumps + Graviton** (Graviton behind the ARM hard gate).~~ *Done (M5); Graviton shows as gated potential until the customer asserts compatibility.*
+4. Extend to **RDS**, then **ElastiCache**, each with its own availability + engine/license check. *Not built; both are passthrough today.*
 
 ---
 
@@ -291,10 +298,7 @@ customer bill CSVs, `cur_web.db`. Carry a fresh `.env.example` only.
 
 These are deliberately unresolved. Weigh in, add possibilities, tweak.
 
-- **OPEN-IR — canonical `ResourceUsage` shape.** Study the AWS CUR schema first, then
-  settle a standard record (service, instance, region, usage_hours, effective_cost,
-  pricing_model, arch, attached-storage/bundle, …). This is D-IR; the study is the
-  prerequisite. (`docs/decisions/canonical-resource-usage.md` has the draft.)
+- ~~**OPEN-IR — canonical `ResourceUsage` shape.**~~ *Closed: locked by D-IR-LOCK (section 13).*
 - **OPEN-COVERAGE-GAPS — services that can't reconcile cleanly.** D-COVERAGE wants
   100% accounted, but some services genuinely resist a clean optimized/already-optimal/
   passthrough bucket. Which, and how do we present them honestly? Unsolved — surfaced,
@@ -306,18 +310,9 @@ These are deliberately unresolved. Weigh in, add possibilities, tweak.
   later focused pass; it decides whether finance believes the savings. AWS's own tools
   (Compute Optimizer, Cost Explorer rightsizing) and third parties (CloudHealth,
   Vantage) document some of this — mine later.
-- **OPEN-COMPETITIVE — "why us over Compute Optimizer?"** Not now, but it shapes the
-  differentiator. Current lean: cross-cloud + same-cloud in ONE engine, with
-  explainable gated twins and 100%-coverage reconciliation, is a real answer. For
-  Prashant.
-- **OPEN-RIGHTSIZING — like-for-like vs rightsizing.** v1 is strictly like-for-like
-  (CUR-only, no CloudWatch needed) so it can ship without utilization data. Rightsizing
-  (m5.xlarge at 15% CPU → m7i.large) needs CloudWatch and is a later phase. Decision:
-  keep v1 like-for-like and SAY SO in the output so nothing is assumed rightsized.
-- **OPEN-COMMITMENT-MODELING — recommend SPs/RIs?** The real cheapest answer for a
-  steady instance is often a commitment on the *same* box, not a different instance.
-  v1 at least *flags* strong RI/SP candidates (Pipeline 3 territory). Full commitment-
-  math modeling is a later call. For Prashant.
+- ~~**OPEN-COMPETITIVE — "why us over Compute Optimizer?"**~~ *Closed by section 15.4: we do not compete with it.*
+- ~~**OPEN-RIGHTSIZING — like-for-like vs rightsizing.**~~ *Closed by section 15.4: like-for-like only, and the output says so.*
+- **OPEN-COMMITMENT-MODELING** moved to a later version; see section 15.6.
 
 ---
 
@@ -416,22 +411,329 @@ above or with the draft artifacts (`ec2_equivalence_table.draft.yaml`, `interfac
 
 ### Still OPEN — Harsh to drive / tee up
 
-- **Effort-label scale.** Lean: adopt AWS COH's mapping (EBS upgrade Low, EC2 gen-bump
-  Medium, Xen→Nitro High, Graviton High) and carry the COH label for display. Confirm,
-  then make the draft tables consistent (today `interface.py` says gp2→gp3 = `none`).
+- ~~**Effort-label scale.**~~ *Closed: five derived levels, no `none`, confirmed by the owner 2026-12-11 (built in `core/effort.py`).*
 - **gp2→gp3 "automatic" is not automatic in the burst band.** A 170–334 GiB gp2 volume
   bursts to 250 MiB/s / 3,000 IOPS that gp3 only gives at baseline; matching it needs
   provisioned-throughput add-back (a real cost). For that band drop to `safe` +
   add-back, not `automatic`. Encode the break in the rule.
-- **Commitment (SP/RI) purchase recommendations — in scope for v1?** Often the single
-  biggest same-cloud saving is "commit your steady On-Demand", not "change family".
-  Currently only flagged. Decision needed (Prashant).
-- **Multi-account / payer-view for Pipeline 3.** Stranded/absorption math needs a
-  management-account CUR; a member-account CUR can't decide it (`payer_view_missing`).
-  Decide whether v1 requires payer-view CUR for P3.
+  *Proposed resolution in section 14.7 (dial-setting with a PEAK matching policy; no hand-coded bands); needs owner choice of policy.*
 - **`arch_compatible` input path.** How customers assert ARM-compatibility (sheet / tags
   / per-account). Until decided, Graviton rows stay gated and show as gated potential.
+  *Proposed resolution in section 14.7 (one generic customer-assertion record); needs owner confirmation.*
 - **Validate on a real bill before Step 1.** Everything so far is synthetic fixtures +
   doc-mined rates, and the "flat 6-column" format matched no known AWS export. Get one
   sanitized real CUR **and** one real sample of the flat file, run them through the IR
   by hand, confirm coverage reconciles — before committing the schema.
+  *Half done (2026-12-10): one console PDF walked through by hand; a real detailed export is still outstanding.*
+
+### Closed (decided by Prashant, 2026-12-10)
+
+- ~~Commitment (SP/RI) purchase recommendations, and the payer-view CUR for Pipeline 3.~~ *Both moved to a later version; see section 15.6.*
+
+---
+
+## 14. Direction of 2026-12-10, decisions, and findings
+
+Detail lives in `docs/design/section-14-proposal.md` (the original proposal) and the appendices in
+`docs/design/appendices/` (J1 engine design, J2 assumptions register, J3 billing levers by service,
+J4 public price sources, K1 effort scale, K2 gp2→gp3, K3 arm-compatibility input). The build plan is
+`docs/BUILD_SCOPE.md`. This section is the maintained summary.
+
+**Status labels used here.** *Confirmed* = decided by the owner or Prashant. *Proposed* = written up
+with evidence, waiting for confirmation; the code may already follow it, but it does not override
+sections 0-13. Where a proposal conflicts with section 13, section 13 wins (see 14.10).
+
+### 14.1 Confirmed direction (2026-12-10)
+
+- **The core is cloud-agnostic from line one.** No provider names, regions, families, billing codes,
+  units or prices in `core/`. AWS→AWS is the first configuration (one adapter, one catalog), not a
+  special case. We build the main engine small and widen it with edge cases.
+- **Any bill must be accepted:** CSV, incomplete CSV, console PDF. Missing SKUs are resolved from the
+  provider's public price source; missing running time is assumed to be continuous; all such
+  assumptions are decided now and stamped on every row they touch.
+- **Advice goes beyond swapping a service:** instance family and size, storage type and settings, and
+  every other factor that moves the bill. Size advice from a bill alone stays at same-or-higher
+  capability (proposed D-FLOOR, 14.4).
+
+### 14.2 Where the build stands (2026-12-14)
+
+157 tests pass offline. Milestone notes: `docs/milestones/M1.md` to `M5.md`.
+
+| Piece | State |
+|---|---|
+| Core ontology v0 (virtual machines, block storage), class profiles, effort and confidence scales | Built, tested. Effort is derived from attributes (K1, five levels, no `none`) |
+| Offer and catalog types (capability vector, meters, dials) | Built |
+| Generic sweep: enumerate, architecture first, variant match, ordered gates, add-back, rank, tie-break; Pipelines 1 and 2; anchors; provenance stamps | Built, tested |
+| Current On-Demand read from the bill's public On-Demand cost, catalog re-price kept as a drift check | Built (section 13 D-PRICING) |
+| Lineage gate | Adapter fact (vendor, ISA, class, intent; rank = generation); the core's release-date dimension is gone. Across lineages (M9, appendix L1): the target must not fall below the source on the curated `era.rank` and on `cpu.freq_class`; unknown rejects |
+| Agnostic guard: lint L1-L8, L11, L12; toy adapter `acme`; scramble test | Built (L9, L10 not yet) |
+| `ResourceUsage` | Partial: subset of the locked shape, neutral names, `Money` type, `source_extras` for bundled charges |
+| AWS facts pipeline (208 families, 1,463 types, stamps, `SOURCES.json`, drift check, intent tag) | Built, mapped onto ontology dimensions for EC2 (M5) |
+| EC2 rules table | Draft, facts and policy only; the `twins:` enumerations are gone (D-SWEEP) |
+| AWS catalog | Built: pinned Price List snapshot for EC2 and EBS with publication date and hash; availability read from the catalog |
+| Bill ingest | Built: CUR 2.0, legacy CUR, flat CSV and xlsx, console PDF reconciled to the stated total, each with a specific stop reason |
+| Route detection | Built: content-only router (sniff and gate) in the pipeline |
+| EBS io1→gp3 | Built (M10): capacity and provisioned-IOPS lines of one resource id judged as one bundle against gp3 with IOPS and throughput add-backs; PEAK (AWS io1 throughput ceiling) in the headline, 16 KiB-I/O throughput as a second figure; Multi-Attach is a caveat (AWS refuses the change, so a wrong recommendation fails loudly); CUR input only (a flat or console bill has no per-volume detail); io2 is named, not twinned (durability class high, tiered rates not modelled) |
+| EBS gp2→gp3 | Built (M2, M6). PEAK is the headline; the SUSTAINED figure is shown as a second number outside it; 171-250 GiB is `gated` / needs-review. Flat bills give a range whose counted floor is the PEAK-safe floor |
+| EC2 like-for-like | Built (M5, M6): Intel↔AMD `safe`, burstable to always-on on a CPU-credit charge, committed lines kept out of the headline. Graviton splits three ways: safe part in the headline, asserted part in a separate confirmed subtotal, unasserted part as "plus if you confirm". Local-NVMe sources can now twin to a smaller-disk type with the volume re-added and priced in (D-BUNDLE, M7): effort high, needs-review, caveat on latency and IOPS, only after the customer asserts `local_disk_replaceable`, never in the headline |
+| Report | Built: cheapest valid option plus further options, three savings lines (headline, confirmed, if-you-confirm), 5% significance verdict, assumptions-used block, partial / stop bars; local HTML viewer; React frontend over a local Python API |
+| Assumptions register | Built (M6): ids, bias, per-row labels, block in the report; partial above 10% unpriced, stop above 50% |
+| Lever registry | Built (M6, M8): idle public address, Extended Support (the deprecated-version surcharge check), Redis→Valkey, Aurora I/O mode (factors read per region from the Price List for instances, storage and serverless capacity units); one winner per cost component; anchors |
+| Numeric assumption parameters (cur-web pattern, M14) | Built: `core/assume/parameters.py`, registry `adapters/aws/parameters.py`, API `GET/POST /api/parameters`, CLI `--parameters`. **No defaults:** a parameter nobody has supplied produces no figure. A supplied value is validated against its domain, scoped (resource > group > region > account > all), expirable, stamped on every row that used it (who, when, evidence) and listed in the "assumptions used" block. First two: `nat_gateway_endpoint_share` (NAT bytes to same-region S3/DynamoDB; saving counted in the customer-confirmed subtotal) and `s3_cold_fraction` (turns the S3 ceiling into a stamped estimate). How to obtain trustworthy values is being researched: `docs/prompts/assumption-inputs-research.md` |
+| S3 and network levers | Built (M12), only what a bill can prove: Reduced Redundancy storage priced above Standard (region rates; nothing claimed where RRS is cheaper), infrequent-access buckets retrieved so heavily that Standard is cheaper (per bucket, CUR), NAT gateways that processed no traffic (per gateway, CUR). Cold-data tiering (Standard to Standard-IA) is added as an UPPER BOUND (M13, owner decision 2026-12-14): customer-confirmed, on its own "upper bound" line (never the headline, never the "plus if you confirm" line), because how often data is read is not on a bill. The rest of S3 and network depends on traffic topology or utilisation and is not a lever, not even as "needs data" (section 15.4) |
+| DynamoDB table class, Lambda on Arm | Built (M11). Table class: per table from CUR (a flat or console bill has no per-table detail), both directions, rates from the Price List, headline-eligible. Lambda: x86 duration (on-demand and provisioned concurrency) at the region's Arm discount, behind `isa_compatible`, never in the headline |
+| Customer assertions | Built (M6, M7): record, precedence, file store, CLI flag, API, and a Confirm button on each waiting row of the HTML report (records the assertion and re-runs the job) |
+| RDS, ElastiCache, OpenSearch instance moves | Built (M7): managed-service catalog from the public Price List, same generic sweep, same-engine / edition / deployment / licence only, Arm gated by assertion, engine-version caveat on every twin; licences the customer owns (BYOL) are not twinned. M8 adds Aurora I/O-Optimized instances (their own config, twinned only among themselves), Multi-AZ clusters, and named reasons for serverless capacity (follows use: rightsizing, out of scope) and reserved nodes (a commitment) |
+| Real-bill validation | a detailed CUR export is still outstanding |
+
+### 14.3 Updated §2 diagram
+
+The section 2 diagram still describes the three-pipeline flow; this is the current picture. Status by package is in `docs/BUILD_SCOPE.md`.
+
+```mermaid
+flowchart TD
+    IN["Bill files<br/>CUR, flat CSV, PDF"] --> RD{"INPUT GUARD (core)<br/>file signature to source adapter,<br/>data richness L0-L4"}
+
+    subgraph ADP["PROVIDER ADAPTERS (plug-ins)"]
+        direction LR
+        AWSA["AWS adapter (v1)<br/>bill parsers, token decoders,<br/>catalog loader, fact files,<br/>unit normaliser, availability"]
+        GCPA["GCP adapter<br/>(later: target catalog)"]
+        TOYA["acme toy adapter<br/>(tests only)"]
+    end
+
+    RD --> BP["Bill parser + decoders"]
+    AWSA -.-> BP
+    BP --> AS["Assumptions layer<br/>(labelled defaults)"]
+    AS --> IR["Canonical ResourceUsage<br/>cost split: unblended / amortized / net / public OD"]
+
+    AWSA -.-> CL["Catalog loader"]
+    GCPA -.-> CL
+    TOYA -.-> CL
+    CL --> CS[("CATALOG SNAPSHOT<br/>pinned version + priced-as-of")]
+    ONT[("CORE ONTOLOGY<br/>classes, dimensions, profiles, levers")]
+
+    IR --> SW["GENERIC SWEEP (core)"]
+    CS --> SW
+    ONT --> SW
+    IR --> LV["LEVER EVALUATION (core)"]
+    CS --> LV
+    ONT --> LV
+    ASR["Customer assertions"] --> SW
+    ASR --> LV
+
+    SW --> P1["PIPELINE 1 (v1)<br/>cheapest valid, On-Demand"]
+    SW --> P2["PIPELINE 2 (v1)<br/>available in region, On-Demand"]
+    AV["Availability source (adapter)"] --> P2
+
+    P1 --> R["REPORT<br/>100% coverage, statuses, levers,<br/>provenance, assumptions used, gated potential"]
+    P2 --> R
+    LV --> R
+
+    classDef plugin fill:#eef5ff,stroke:#5577aa;
+    class AWSA,GCPA,TOYA,AV plugin;
+```
+
+### 14.4 Proposed decisions (new)
+
+| ID | Decision | Status |
+|---|---|---|
+| **D-AGNOSTIC** | Core holds no provider vocabulary, value, unit, price or URL. Enforced by lint rules, a fictional toy adapter that the core tests run against, and a scramble test (rename every provider token; results must not change). Supersedes the weaker D-ENGINE. | Direction confirmed (14.1). Mechanism built; wording pending sign-off. |
+| **D-ONTOLOGY** | Core owns a small versioned vocabulary: service classes, capability dimensions (operator, unknown-value policy), meter kinds, evidence signals, canonical units. v0 ships two classes. Provider facts must map to a dimension to gate; facts that do not map may only set effort or caveats. | Proposed; built as v0 |
+| **D-OFFER** | Every catalog entry is a capability vector plus priced meters; an offer is a fixed shape or has dials (provisioned IOPS and throughput). Add-backs are dial settings first. | Proposed; built |
+| **D-SWEEP (restated)** | Enumerate the same service class in the same region, then variant match, ordered gates (architecture first), add-back, price, rank, generic tie-break. | Built (M5). Wording restates section 13 D-SWEEP. The cross-cloud variant is deferred (15.6) |
+| **D-EQUIV-PROFILE** | `strict` (exact logical CPU) same-cloud; a smaller target is never allowed. The `fit` profile (at least, minimise excess) is for cross-cloud and is deferred (15.6). | Built |
+| **D-LEVERS** | Every bill-moving factor is a registered lever of one of three classes: (i) provable from catalog facts, (ii) proven by a bill line, (iii) needs customer confirmation. Only (i) and (ii) count in the headline; (iii) is shown as gated potential. One winner per cost component; alternatives marked "not additive". ~~(iv) needs utilisation data~~ Dropped: levers that need utilisation data are rightsizing, out of scope (15.4); none are registered, not even as "needs data". | Proposed; built (M6). Class (iv) removed 2026-12-14 |
+| **D-FLOOR** | Recommend only same-or-higher capability. A bill proves a floor of use, never a ceiling, so there is no downsizing, consolidation or IOPS reduction, and no utilisation input. No rightsizing at all for now (15.4); this is a scope rule, not a wait for data. | **Confirmed**, section 15.4 (2026-12-14). Enforced by the strict profile; no rightsizing code exists |
+| **D-SNAPSHOT** | Each run pins a catalog snapshot (version and priced-as-of date). Same input and same snapshot give the same output. A live web lookup is a fallback only, saved with URL, time and hash. Already-optimal is relative to the pins. | Proposed; catalog snapshot built (publication date and hash), live-lookup fallback not. See 14.10 for the pricing conflict |
+| **D-ASSUME** | Every default applied to a missing fact has an ID, a row label, a bias direction and a line in an "assumptions used" block. The billed cost is never overwritten by a default. | Proposed; built (M6) |
+
+Renames done in the core: money is a currency-carrying `Money` type (no `_usd` fields); richness levels
+are neutral L0-L4; provider-specific passthrough and caveat codes belong in namespaced adapter keys.
+
+### 14.5 Input assumptions and levers (proposed; detail in J2 and J3)
+
+Savings are computed against the bill's own On-Demand figure; hours, size and exchange rate largely
+cancel in the ratio. Evidence order when facts disagree: explicit column, then implied by cost ÷ rate,
+then the adapter default.
+
+| ID | Missing fact | Default | Bias if wrong |
+|---|---|---|---|
+| A-HOURS | Running time | Continuous for the calendar hours of the billed period; hours implied by cost ÷ rate win whenever a cost exists; a per-provider month convention (730 / 744) appears only in a labelled run-rate column | Overstates part-time resources 3-4x when no cost is present |
+| A-PURCHASE | On-Demand or covered | Assume On-Demand; rows priced 10% or more below list are flagged "likely covered" and left out of the headline | Overstates covered rows up to 100% |
+| A-BASIS | Cost basis | Console PDF and flat input are `gross_pre_edp`; treated as On-Demand only when no private-rate line appears and implied rates match list, otherwise On-Demand is reconstructed and the row flagged | Plus or minus the private discount where one goes undetected |
+| A-OS | OS and licence | Open-source OS, no licence, unless the implied rate matches a licensed SKU | About 2x on Windows rows, 5x or more on SQL Server rows |
+| A-FACTS | Tenancy, deployment, engine | Shared tenancy, single zone; unknown engine or edition means no twin | Conservative |
+| A-REGION | Region | From the usage token, else the bill's main region, else stop (no hard-coded fallback) | |
+| A-FX | Currency | Catalog currency, invoice-printed rate first, else one named reference rate at period end; ambiguous currency stops the run | Small |
+
+Stop conditions: ambiguous currency; a PDF whose lines do not sum to its stated total (larger of
+0.01 per line or 0.01% of the total); unknown source cloud. A run is "partial" above 10% unpriced
+spend and stops above 50%. Bills with only per-service totals get no per-resource recommendations.
+The language model may propose mappings only; a person confirms; it never supplies numbers.
+
+Levers beyond instance swaps are ranked in J3. Highest value and safest to flag from a bill: idle
+public addresses, gp2→gp3, Extended Support lines on managed databases and clusters, Redis→Valkey,
+Aurora I/O mode, previous-generation to current-generation.
+
+### 14.6 Build sequencing (replaces section 9)
+
+1. ~~**Thin vertical slice:** AWS catalog loader for block storage and compute, a flat-CSV parser, the
+   input guard, and a minimal report, block storage only, through the built sweep.~~ *Done (M2-M4).*
+2. In parallel: effort derivation, lineage as an adapter fact, the block performance model hook.
+3. ~~Compute class~~ *(done, M5)*, then the assumptions layer, then levers, then customer assertions.
+4. Real-bill validation alongside; it gates committing the schema, not writing code.
+
+Full work packages, dependencies and acceptance checks: `docs/BUILD_SCOPE.md`.
+
+### 14.7 The section 13 open items: proposed resolutions
+
+| Open item | Proposed resolution | Status |
+|---|---|---|
+| ~~Effort-label scale (K1)~~ | Five neutral levels `very_low` to `very_high`, derived from observable attributes (interruption, image or driver change, customer rebuild, data copy, rollback), never hand-assigned; no `none`. gp2→gp3 low; same-hypervisor generation bump, x86 vendor switch, burstable to always-on, managed-database class change and managed-database Arm move medium; hypervisor change and engine major upgrade high; x86→Arm on customer-owned compute very high, high once compatibility is asserted. The provider's own label is display text from the adapter. | ~~Needs confirmation~~ **Confirmed by the owner, 2026-12-11** (built: `core/effort.py`) |
+| gp2→gp3 in the burst band (K2) | Dial-setting from an adapter performance model; default matching policy PEAK (burst included); explicit IOPS and throughput always sent. At us-east-1 rates: 7-170 GiB and 251 GiB upward `automatic`; 1-6 GiB `safe`; 171-250 GiB `needs-data`, not in the headline; aggregate GB-months only `safe`, shown as a range. The band edges are outputs of rates, not constants. | **Decided 2026-12-14:** PEAK headline plus a second "if baseline is enough" figure; flat bills a range with only the PEAK-safe floor counted. Built (M6) |
+| `arch_compatible` input path (K3) | One generic customer-assertion record (key, true/false/unknown, scope, evidence, who and when, expiry) used for every confirmation-type lever; click-to-assert in the report, a pre-filled sheet, an optional tag convention, an API. Bill-proven negatives win; most specific scope wins; false or unknown beats true at equal scope. Managed database engines skip the assertion and gate on engine version; Lambda and Fargate stay gated. | **Decided 2026-12-14:** customer-confirmed savings are a separate subtotal, never in the headline. Built (M6) |
+| Validate on a real bill | One console PDF walked through by hand; a real detailed export is still outstanding. | Half done |
+
+### 14.8 Findings and corrections from the 2026-12-10 research
+
+- **A bill can prove "not Arm-compatible" but never "compatible".** Windows and SQL Server operation
+  codes rule Graviton out; plain Linux says nothing about the binary (K3).
+- **Graviton effort depends on who owns the binary.** AWS's own tool rates customer-owned x86→Arm
+  very high when no workload type is inferred, and managed-database Arm only medium (K1).
+- **The two AWS tools disagree on same-architecture moves** (very low versus medium), so the engine
+  derives its own effort and uses the provider label for display only (K1).
+- **EBS modification limit is four changes per volume in a rolling 24 hours**, not a six-hour cooldown;
+  a submitted change cannot be cancelled (K2).
+- **Track B's "about 10% to 5%" saving for 170-334 GiB gp2 volumes should read about 19% to 5%** (K2).
+- **gp3 throughput is published per GiBps-month and must be divided by 1,024**; gp3 is not always
+  cheaper once add-backs are priced (K2).
+- **The generation digit is a speed proxy only inside one lineage.** Lineage and its ordering are
+  adapter facts; the core never reads a digit from a name. This supersedes the release-date ranking in
+  J1 and means the current release-date gate in the core must be replaced (BUILD_SCOPE WP1).
+- **Cross-lineage moves need a per-core floor (appendix L1, built 2026-12-14).** A generation digit is not comparable across vendors, so a target
+  in another lineage must not fall below the source on an adapter-curated `era.rank` and on `cpu.freq_class`. This blocks m6i to m5a, m5 to m5a,
+  t3 to t3a, c5 to c5a and m5zn to any standard-frequency family, and keeps m5 / m6i to m6a. t3 and t4g also carry era overrides (a T digit is not an
+  era). Cost: it removed the t3 to t3a savings that were the largest part of one small bill's headline (M9). A downgrade is not a `needs-review`
+  exception: it is a customer-confirmed saving behind the assertion `per_core_speed_lower_ok` (owner, 2026-12-14), shown as "plus if you confirm".
+- **Cross-vendor x86 at `safe` applies only to pairs that pass the capability gates**, for example a
+  target with a lower storage-bandwidth baseline still fails.
+- **Flat 6-column input is the PDF loader's output**, gross before EDP and credits. Console PDFs carry
+  instance type, hours and rate per line, so instance-level twins are possible from them.
+- **Burstable to always-on fires only on an actual CPU-credit charge.**
+- J1's lever table rated the x86 vendor switch `none` and the cache engine switch `low`; both are
+  `medium` under K1.
+
+### 14.9 Decisions still to confirm
+
+1. ~~**Agnostic-first timing**~~ *Done: ontology, toy adapter and lint came first, then the first AWS numbers.*
+2. ~~**D-FLOOR**~~ *Settled by section 15.4: no downsizing, no utilisation input.*
+4. **"Runs continuously":** calendar hours of the billed period, overridden by cost ÷ rate; run-rate shown second.
+5. **Likely-covered rows** (10% or more below list) left out of the headline.
+6. **Service-totals-only bills:** an indicative band, not recommendations.
+7. **Language model role:** proposes mappings only; a person confirms; never supplies numbers.
+8. **Thresholds:** PDF reconciliation tolerance; partial at 10% unpriced; stop at 50%.
+9. ~~**Effort scale:** five derived levels, no `none`, x86→Arm very high by default.~~ *Confirmed 2026-12-11.*
+10. ~~**gp2→gp3 matching policy:** PEAK as the default.~~ *Decided 2026-12-14: PEAK, plus a second figure for baseline-only matching.*
+11. ~~**Flat-bill gp2→gp3 band**~~ *Decided 2026-12-14: a range; only the PEAK-safe floor counts.*
+12. ~~**Customer-confirmed savings**~~ *Decided 2026-12-14: a separate subtotal, outside the headline.*
+
+### 14.10 Conflicts between the proposal and section 13
+
+- ~~**Current On-Demand figure.**~~ The proposal prices the current side from the catalog snapshot.
+  Section 13 (D-PRICING, clarified) reads the current On-Demand figure from the bill's public
+  On-Demand cost even when the customer paid a discounted rate. **Section 13 wins and is built that
+  way (resolved):** the bill's figure is used, the catalog re-price is kept beside it so drift is visible, and
+  the catalog is used alone only when the bill lacks the figure.
+- ~~**Gate order.**~~ Section 3.1 puts the architecture check before anything else; the proposal's step
+  order bound variants first. **Section 3.1 wins and is built that way (resolved).**
+- ~~**Lineage ordering.**~~ *Resolved: lineage and its ordering are adapter facts, the core's release-date dimension is gone, and the cross-lineage floor (L1) is built.*
+- **Facts not independently checked.** None of appendices J1-K3 has had an independent fact-check
+  pass. FOCUS column names in J2 are partly from memory, and many dollar figures in J3 are worked
+  examples from pricing pages, not regional rate cards. Rates must come from the catalog snapshot
+  before any figure is pinned (D-PRICING-TRUTH).
+
+---
+
+## 15. Scope steer from Prashant, 2026-12-14 (relayed by Harsh)
+
+Source: a conversation between Harsh and Prashant, relayed in writing. Prashant has not
+yet signed off on this text. Treat it as the current steer, and correct it if the wording is off.
+
+### 15.1 What the tool is for
+
+- **Internal tool, used as pseudo-marketing.** Its job is to attract prospects to Facets by
+  showing them real savings on their own AWS bill. It is not a product in its own right.
+  This refines D-POSITIONING (section 13), which framed it as the honest AWS baseline for
+  the AWS→GCP comparison; the lead-generation use is now the primary purpose.
+- **AWS→AWS only for now.** The broader intra-cloud scope (other clouds, the unified
+  engine end-state in section 9 step 5) is too ambitious at the moment, and conversion
+  through that route is low. Cross-cloud and non-AWS targets are paused. The core stays
+  cloud-agnostic (D-AGNOSTIC) because that is already built, but no new work goes into
+  other providers.
+
+### 15.2 Go / no-go gate
+
+- Pursue this only **if a significant saving is visible**. Real-bill results decide whether
+  it continues. ~~**OPEN:** what counts as "significant" (a % of bill, or an absolute figure
+  per customer)~~. *Set 2026-12-14: 5% of the bill's reconciled total, headline only (On-Demand, committed lines excluded); Harsh to confirm with Prashant.*
+
+### 15.3 What is in scope
+
+- **Like-for-like only.** Show savings from moving off old or outdated services to a
+  better equivalent on the same cloud: previous generation to current generation, gp2→gp3,
+  Intel↔AMD, and **Graviton** where ARM-compatible (still behind the `arch_compatible` hard
+  gate, section 3.1), plus the other bill-visible levers in section 14.5.
+- **No commitment discounts.** No RI/SP recommendations and no Pipeline 3 (already v2).
+  The reasoning: a commitment is usually the biggest single saving, but many bills already
+  carry commitments, so the tool adds little there. The tool must work without them.
+  Commitment-covered lines stay flagged and out of the headline (A-PURCHASE, `commitment_follows`);
+  the input's payer or member view is recorded (`account_view`) so the later version has it.
+- **Deprecated-version surcharge check (added by Harsh, 2026-12-14).** Some resources run
+  versions the provider no longer supports, and the provider bills extra for them
+  (Extended Support). The tool must detect this and report it as a saving, since a prospect
+  can see the exact extra line on their own bill. Scope: RDS/Aurora engine versions,
+  ElastiCache (Redis OSS), OpenSearch, and EKS Kubernetes versions (control plane $0.60/h
+  instead of $0.10/h, per appendix J3). Rules for the check:
+  - **Bill-evidenced:** fires only on a separate Extended Support charge line on the bill
+    (class ii lever, D-LEVERS). Never guess the version from the instance name.
+  - **Saving = the surcharge removed** by moving to a supported version. It counts in the
+    headline only once the customer confirms the upgrade is acceptable (`engine_upgrade_ok`
+    assertion, K3); until then it is a gated potential showing the dollar amount.
+  - **One winner per cost component:** do not double count with a generation bump on the same
+    database (J1 finding 6); declare `composes_with`.
+  - **Usage-type tokens verified 2026-12-14** against the public Price List files for RDS,
+    ElastiCache and OpenSearch (spellings are in the header of `adapters/aws/levers.py`); EKS has
+    no such file here and is matched by its line text. The surcharge is the bill's own line, so
+    the saving is exactly that line; the rates and dates change, so nothing is hard-coded.
+  - Deprecated *instance types* (previous generation) stay under the like-for-like swap
+    already built; the provider does not add a surcharge for those, so no separate check.
+
+### 15.4 What is out of scope
+
+- **No rightsizing.** Consequences: D-FLOOR stands (no downsizing, consolidation or IOPS
+  reduction from a bill alone), and utilisation-based levers (L4) are not planned. This
+  settles OPEN-RIGHTSIZING for now.
+- **No competing with AWS Compute Optimizer.** Rightsizing is its ground. We do not try to
+  match it. This settles OPEN-COMPETITIVE for now.
+
+### 15.5 Effect on the build order (section 14.6, `docs/BUILD_SCOPE.md`)
+
+- Prioritise what produces visible savings on real bills: previous-gen to current-gen,
+  gp2→gp3 (including the K2 burst-band question, because a wrong "automatic" there costs
+  credibility in front of a prospect), Graviton and the customer assertion that unlocks it
+  (WP7), and the cheap bill-evidenced levers in WP5.
+- Add the deprecated-version surcharge check (15.3) to the WP5 lever list, near the top.
+  It is not built; the design is in J1 and J3 only.
+- Real-bill validation (WP8) matters more now, since the go / no-go depends on real results.
+
+### 15.6 Deferred to a later version (listed once; removed from the sections above)
+
+- **Pipeline 3** (discounted basis, SP/RI vs SP/RI), its report columns, and the headline split
+  on covered versus uncovered usage.
+- **Commitment (SP/RI) purchase recommendations and commitment modelling.** Hooks kept:
+  full cost split, prices keyed by (pipeline, basis), `commitment_follows` flag; stranded
+  amounts stay `null`, never `0`.
+- **Payer-view CUR math** (stranded and absorption). Only `account_view` is recorded now.
+- **Utilisation-based levers (L4) and rightsizing.** Out of scope per 15.4, not just late.
+- **Other clouds as a real target catalog, and the AWS→GCP refactor onto the adapter interface**
+  (old section 9 step 5), plus the cross-route test (BUILD_SCOPE WP1 item 6).

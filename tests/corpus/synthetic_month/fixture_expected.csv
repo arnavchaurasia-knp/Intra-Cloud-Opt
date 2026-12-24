@@ -15,12 +15,12 @@ flat,F13,F13,Amazon Relational Database Service,InstanceUsage:db.m5.large,129.94
 flat,F14,F14,Amazon Relational Database Service,ExtendedSupport:Yr1-Yr2:PostgreSQL12,146.00,twinnable,optimized,,PostgreSQL major-version upgrade (target >=15),point,146.0,146.0,,,needs-review,medium,ES_MAJOR_UPGRADE_REQUIRED;USAGE_TYPE_UNVERIFIED;ES_RATE_REGION_NOTE,L1_flat
 flat,F15,F15,Amazon Relational Database Service,RDS:GP2-Storage,23.00,twinnable,gated,twin_rate_unverified,,none,,,RDS gp3,,,,RATE_UNVERIFIED;RATE_ILLUSTRATIVE;USAGE_TYPE_UNVERIFIED,L1_flat
 flat,F16,F16,Amazon ElastiCache,NodeUsage:cache.r7g.large,127.90,twinnable,gated,engine_change_needs_assertion,,none,,,Valkey cache.r7g.large,25.5792,,,ENGINE_CHANGE_VALKEY;ANCHOR_DISABLED;USAGE_TYPE_UNVERIFIED,L1_flat
-flat,F17,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
-flat,F18,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
-flat,F19,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
-flat,F20,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
-flat,F21,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,architecture_dependent,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L1_flat
-flat,F22,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,architecture_dependent,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F17,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
+flat,F18,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L1_flat
+flat,F19,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F20,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
+flat,F21,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L1_flat
+flat,F22,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L1_flat
 flat,F23,F23,Amazon Simple Storage Service,TimedStorage-ByteHrs,23.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;S3_CLASS_ADVISORY,L1_flat
 flat,F24,F24,Amazon Simple Storage Service,Requests-Tier1,5.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L1_flat
 flat,F25,F25,AmazonCloudWatch,DataProcessing-Bytes,10.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;LOG_CLASS_ADVISORY,L1_flat
@@ -53,12 +53,12 @@ cur,C17,F13,Amazon Relational Database Service,InstanceUsage:db.m5.large,129.94,
 cur,C18,F14,Amazon Relational Database Service,ExtendedSupport:Yr1-Yr2:PostgreSQL12,146.00,twinnable,optimized,,PostgreSQL major-version upgrade (target >=15),point,146.0,146.0,,,needs-review,medium,ES_MAJOR_UPGRADE_REQUIRED;USAGE_TYPE_UNVERIFIED;ES_RATE_REGION_NOTE,L3_cur_resources
 cur,C19,F15,Amazon Relational Database Service,RDS:GP2-Storage,23.00,twinnable,gated,twin_rate_unverified,,none,,,RDS gp3,,,,RATE_UNVERIFIED;RATE_ILLUSTRATIVE;USAGE_TYPE_UNVERIFIED,L3_cur_resources
 cur,C20,F16,Amazon ElastiCache,NodeUsage:cache.r7g.large,127.90,twinnable,gated,engine_change_needs_assertion,,none,,,Valkey cache.r7g.large,25.5792,,,ENGINE_CHANGE_VALKEY;ANCHOR_DISABLED;USAGE_TYPE_UNVERIFIED,L3_cur_resources
-cur,C21,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
-cur,C22,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,architecture_dependent,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
-cur,C23,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
-cur,C24,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,architecture_dependent,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
-cur,C25,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,architecture_dependent,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L3_cur_resources
-cur,C26,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,architecture_dependent,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C21,F17,Amazon Elastic Compute Cloud,NatGateway-Hours,32.85,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C22,F18,Amazon Elastic Compute Cloud,NatGateway-Bytes,22.50,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,NAT_ENDPOINT_ADVISORY;RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C23,F19,AWS Data Transfer,DataTransfer-Out-Bytes,90.00,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C24,F20,AWS Data Transfer,DataTransfer-Regional-Bytes,20.00,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
+cur,C25,F21,Amazon Virtual Private Cloud,PublicIPv4:InUseAddress,7.30,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,USAGE_TYPE_UNVERIFIED,L3_cur_resources
+cur,C26,F22,Amazon Virtual Private Cloud,PublicIPv4:IdleAddress,3.65,network_transfer,passthrough,no_like_for_like_twin,,none,,,,,,,IDLE_IPV4_ADVISORY;USAGE_TYPE_UNVERIFIED,L3_cur_resources
 cur,C27,F23,Amazon Simple Storage Service,TimedStorage-ByteHrs,23.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;S3_CLASS_ADVISORY,L3_cur_resources
 cur,C28,F24,Amazon Simple Storage Service,Requests-Tier1,5.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE,L3_cur_resources
 cur,C29,F25,AmazonCloudWatch,DataProcessing-Bytes,10.00,usage_priced,passthrough,usage_priced,,none,,,,,,,RATE_ILLUSTRATIVE;LOG_CLASS_ADVISORY,L3_cur_resources

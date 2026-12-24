@@ -1,0 +1,49 @@
+{
+  "_comment": "EBS volume-class facts the Price List does not carry, mapped to ontology dimensions blk.latency_class and blk.durability_class (order: latency high<standard<low, durability basic<standard<high). Official source only (D-PRICING-TRUTH).",
+  "source_url": "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html",
+  "checked": "2026-12-11",
+  "quotes": {
+    "durability_gp": "gp3a / gp3 / gp2 / io1: 99.8% - 99.9% durability (0.1% - 0.2% annual failure rate); io2: 99.999%",
+    "latency_gp3_multi_az": "Latency: Single-digit millisecond (gp3, Multi-AZ table)",
+    "latency_io2": "io2 and io2a volumes are designed to deliver an average latency of under 500 microseconds for 16KiB I/O operations",
+    "multi_attach": "Multi-Attach is supported exclusively on Provisioned IOPS (io2, io1) and Provisioned IOPS Adaptive (io2a) SSD volumes (https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html, checked 2026-12-14)",
+    "io1_durability": "io1 volumes are designed to provide 99.8 percent to 99.9 percent volume durability (https://docs.aws.amazon.com/ebs/latest/userguide/provisioned-iops.html, checked 2026-12-14); io2: 99.999 percent",
+    "no_provisioned_performance": "gp2, st1 and sc1 performance follows volume size; they offer no provisioned IOPS or throughput, so blk.iops and blk.throughput_mibps are 0 (a target below any provisioned source, never 'unknown')"
+  },
+  "classes": {
+    "gp2": {
+      "blk.latency_class": "standard",
+      "blk.durability_class": "standard",
+      "blk.multi_attach": "no",
+      "blk.iops": 0,
+      "blk.throughput_mibps": 0
+    },
+    "gp3": {
+      "blk.latency_class": "standard",
+      "blk.durability_class": "standard",
+      "blk.multi_attach": "no"
+    },
+    "io1": {
+      "blk.latency_class": "standard",
+      "blk.durability_class": "standard",
+      "blk.multi_attach": "yes"
+    },
+    "st1": {
+      "blk.latency_class": "high",
+      "blk.durability_class": "standard",
+      "blk.multi_attach": "no",
+      "blk.iops": 0,
+      "blk.throughput_mibps": 0
+    },
+    "sc1": {
+      "blk.latency_class": "high",
+      "blk.durability_class": "standard",
+      "blk.multi_attach": "no",
+      "blk.iops": 0,
+      "blk.throughput_mibps": 0
+    }
+  },
+  "unverified": [
+    "st1/sc1 latency 'high' is derived from HDD-backed vs SSD-backed classification, not quoted; st1/sc1 durability not seen in the page fetch; io1 latency 'standard' is conservative (no io1 latency figure quoted)."
+  ]
+}

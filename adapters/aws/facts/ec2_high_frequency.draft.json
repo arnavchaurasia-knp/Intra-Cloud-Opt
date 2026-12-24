@@ -1,0 +1,23 @@
+{
+  "_status": "DRAFT",
+  "retrieved_on": "2026-12-09",
+  "_note": "Families for which AWS's own product pages state a sustained all-core turbo clock well above their lineage siblings. A FACT FLAG, not a speed number: it is never used to rank, only to stop a per-core downgrade inside one lineage (for example r7iz -> r7i). Absence means 'not flagged', NOT 'verified absent': only the pages listed here were read. Extend by reading the family's product page.",
+  "families": {
+    "z1d": {
+      "stated": "sustained all core frequency of up to 4.0 GHz (custom Intel Xeon Scalable)",
+      "source_url": "https://aws.amazon.com/ec2/instance-types/z1d/"
+    },
+    "m5zn": {
+      "stated": "all-core turbo frequency up to 4.5 GHz; regular M5 states a sustained all-core turbo of up to 3.1 GHz",
+      "source_url": "https://aws.amazon.com/ec2/instance-types/m5/"
+    },
+    "x2iezn": {
+      "stated": "all-core turbo frequency of up to 4.5 GHz (2nd generation Intel Xeon Scalable)",
+      "source_url": "https://aws.amazon.com/ec2/instance-types/x2i/"
+    },
+    "r7iz": {
+      "stated": "3.9 GHz sustained all-core turbo frequency (4th generation Intel Xeon Scalable)",
+      "source_url": "https://aws.amazon.com/ec2/instance-types/r7iz/"
+    }
+  }
+}

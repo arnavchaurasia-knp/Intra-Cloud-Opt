@@ -1,0 +1,11 @@
+{
+  "_comment": "EBS facts the Price List does not carry. Each needs an official source (D-PRICING-TRUTH). Sizes below 1 GiB-granularity minimums (e.g. cold/throughput HDD minimum sizes) are NOT sourced yet and are not modelled.",
+  "gp3": {
+    "included_iops": 3000,
+    "included_throughput_mibps": 125,
+    "source_url": "https://aws.amazon.com/ebs/pricing/",
+    "source_quote": "All gp3 volumes include a free baseline performance of 3,000 provisioned IOPS (input/output operations per second) and 125 provisioned MB/s throughput.",
+    "checked": "2026-12-10",
+    "note": "The page writes MB/s and defines GB as 1024^3 bytes but does not define MB/s; the Price List and EBS docs use MiB/s. Treated as MiB/s (the unit the Price List uses for the per-volume maximum). The page's $0.06 per MB/s-month example names no region, so it cannot override the Price List."
+  }
+}

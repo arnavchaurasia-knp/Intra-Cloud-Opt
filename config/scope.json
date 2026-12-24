@@ -1,0 +1,6 @@
+{
+  "_comment": "Run-level thresholds (AGENTS.md 14.5 and 15.2). Fractions of spend. significant_saving_share: the go/no-go bar, set 2026-12-14 to 5%, headline saving (On-Demand, commitment-covered lines excluded) divided by the bill's reconciled total. The two unpriced shares divide by gross positive spend. partial_unpriced_share and stop_unpriced_share: a run is partial above the first and stops above the second.",
+  "significant_saving_share": "0.05",
+  "partial_unpriced_share": "0.10",
+  "stop_unpriced_share": "0.50"
+}

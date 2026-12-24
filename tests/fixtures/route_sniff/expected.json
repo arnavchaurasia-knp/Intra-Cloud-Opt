@@ -1,0 +1,9 @@
+{
+  "_note": "Synthetic, header-only. Expected stage-1 sniff results. Detection logic is not implemented yet; these are the acceptance targets for Step 0b.",
+  "aws_cur_legacy.csv":   {"source_cloud": "aws",     "input_format": "csv", "cost_basis_hint": "unblended", "gate_optimize": "proceed"},
+  "aws_flat_6col.csv":    {"source_cloud": "aws",     "input_format": "csv", "cost_basis_hint": "unknown",   "gate_optimize": "proceed"},
+  "aws_invoice_stub.pdf": {"source_cloud": "unknown", "input_format": "pdf", "cost_basis_hint": "unknown",   "gate_optimize": "unknown_source"},
+  "gcp_export.csv":       {"source_cloud": "gcp",     "input_format": "csv", "cost_basis_hint": "unknown",   "gate_optimize": "unsupported_route"},
+  "azure_export.csv":     {"source_cloud": "azure",   "input_format": "csv", "cost_basis_hint": "unknown",   "gate_optimize": "unsupported_route"},
+  "oci_export.csv":       {"source_cloud": "oci",     "input_format": "csv", "cost_basis_hint": "unknown",   "gate_optimize": "unsupported_route"}
+}

@@ -1,0 +1,16 @@
+{
+  "_comment": "AWS lever anchors (D-ANCHORS). compute = run the check; display = show it in the report; independent. Provider-specific, so they live here and not in config/anchors/core_classes.json.",
+  "anchors": [
+    {"id": "lever.idle_public_address", "label": "Idle public IPv4 addresses", "compute": true, "display": true},
+    {"id": "lever.extended_support", "label": "Extended Support surcharges (deprecated engine or cluster versions)", "compute": true, "display": true},
+    {"id": "lever.cache_engine_switch", "label": "Cache engine switch to the cheaper open-source engine", "compute": true, "display": true},
+    {"id": "lever.nat_gateway_endpoint", "label": "S3 / DynamoDB gateway endpoints for NAT gateway traffic (needs a supplied share)", "compute": true, "display": true},
+    {"id": "lever.s3_cold_tiering", "label": "S3 Standard storage that could move to Standard-IA if it is infrequently accessed (an upper bound)", "compute": true, "display": true},
+    {"id": "lever.s3_rrs_to_standard", "label": "S3 Reduced Redundancy Storage (deprecated) priced above Standard", "compute": true, "display": true},
+    {"id": "lever.s3_ia_retrieval_heavy", "label": "S3 infrequent-access data that is retrieved so often Standard is cheaper", "compute": true, "display": true},
+    {"id": "lever.nat_gateway_idle", "label": "NAT gateways that processed no traffic", "compute": true, "display": true},
+    {"id": "lever.dynamodb_table_class", "label": "DynamoDB table class (Standard vs Standard-IA)", "compute": true, "display": true},
+    {"id": "lever.lambda_arm", "label": "Lambda functions on Arm", "compute": true, "display": true},
+    {"id": "lever.aurora_io_mode", "label": "Aurora storage configuration (Standard vs I/O-Optimized)", "compute": true, "display": true}
+  ]
+}
