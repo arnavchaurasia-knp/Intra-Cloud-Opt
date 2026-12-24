@@ -5,8 +5,9 @@ import tempfile
 import unittest
 from decimal import Decimal as D
 from pathlib import Path
+from unittest import mock
 
-from adapters.aws import bill_cur, bill_table, pipeline
+from adapters.aws import bill_cur, bill_pdf, bill_table, pipeline
 from core.levers import registry as levers
 from core.money import Money
 from core.report import report as rpt
@@ -56,6 +57,28 @@ class Currency(unittest.TestCase):
             with self.assertRaises(bill_table.TableError):
                 bill_table._require_usd(head, [row])
         bill_table._require_usd(["description", "cost_usd", "currency"], [["x", "1", "USD"]])
+
+
+class PdfCoveredUsage(unittest.TestCase):
+    USAGE = "$0.34 per On Demand Linux c5.2xlarge Instance Hour 1,000 Hrs USD 340.00"
+
+    def parse(self, *body, total="340.00"):
+        page = ["Amazon Web Services India Private Limited (1) Total pre-tax USD " + total, "Amazon Elastic Compute Cloud USD 340.00",
+                "Asia Pacific (Mumbai) USD 340.00", *body]
+        with mock.patch.object(bill_pdf, "_pages", lambda _: [page]):
+            return [(l.line_type, l.quantity, l.cost) for l in bill_pdf.parse(Path("x.pdf"))[0] if l.row_id != "P-ADJ"]
+
+    def test_fully_covered_line_is_marked(self):
+        got = self.parse(self.USAGE, "c5.2xlarge Linux instance usage covered by Compute Savings Plans 1,000 Hrs (USD 340.00)")
+        self.assertEqual(got, [("SavingsPlanCoveredUsage", D("1000"), D("340.00"))])
+
+    def test_partly_covered_line_is_split(self):
+        got = self.parse(self.USAGE, "c5.2xlarge Linux instance usage covered by Compute Savings Plans 750 Hrs (USD 255.00)")
+        self.assertEqual(got, [("SavingsPlanCoveredUsage", D("750"), D("255.00")), ("Usage", D("250"), D("85.00"))])
+
+    def test_cover_line_with_no_usage_line_stops(self):
+        with self.assertRaises(bill_pdf.PdfError):
+            self.parse(self.USAGE, "m5.large Linux instance usage covered by Compute Savings Plans 10 Hrs (USD 1.00)")
 
 
 class FactsFiles(unittest.TestCase):

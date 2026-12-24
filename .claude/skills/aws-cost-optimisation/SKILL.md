@@ -61,10 +61,8 @@ show them rounded to cents.
   | `crashed`, `router_error` | Tool defect: report the text. |
   | `duplicate` | Same bytes as a file already run. |
 
-- **PDF bills with Savings Plans or Reserved Instances (known engine defect):** the PDF reader drops the bracketed
-  `... covered by ... Savings Plans (USD x)` lines, so committed usage is priced as On-Demand and its saving lands in the headline.
-  For every PDF, search its text for `covered by`. If an instance type in a saving row also has such a line, that saving is not
-  provable: give no headline for the bill, say why, and ask for the CUR. A large negative `P-ADJ` row is a warning sign.
+- **Savings Plan cover in PDF bills:** usage a `covered by` line negates shows as `likely_covered(A-PURCHASE)` and is left out of the
+  headline; say so, because the headline can then be tiny. A `covered-usage line has no matching usage line` stop is a tool defect.
 - **Currency:** only USD bills are priced. A CUR or table that states another currency is refused (`unsupported_currency`): ask for a
   USD export and never convert it yourself. A file that names no currency is read as USD.
 - **Region:** loaded regions are us-east-1, ap-south-1, ap-southeast-1 and ap-northeast-1. If a description/amount table names no region,
