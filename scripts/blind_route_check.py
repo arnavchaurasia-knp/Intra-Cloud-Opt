@@ -8,7 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from adapters.registry import SIGNATURES, ROUTES
 from core.route.gate import route
-truth = json.load(open(sys.argv[1])); truth.pop("_note", None)
+from core.paths import safe_path
+truth = json.load(open(safe_path(sys.argv[1]))); truth.pop("_note", None)
 blind = Path(tempfile.mkdtemp())
 mapping = {}
 for rel in truth:

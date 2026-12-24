@@ -188,7 +188,7 @@ export function ApiTokens({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text)
+    void navigator.clipboard.writeText(text)
     toast.success('Token secret copied to clipboard')
   }
 
@@ -392,7 +392,7 @@ export function ApiTokens({ user }: Readonly<{ user: UserInfo }>) {
         {/* Modal: Generate New Token */}
         {open && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
+            <div role="presentation" className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
             <div className="relative w-full max-w-lg rounded-2xl bg-[var(--fcp-bg-surface)] border border-[var(--fcp-border-subtle)] p-6 shadow-2xl space-y-5 anim-scale-in">
               <div className="flex items-center justify-between pb-3 border-b border-[var(--fcp-border-subtle)]">
                 <div>
@@ -453,6 +453,7 @@ export function ApiTokens({ user }: Readonly<{ user: UserInfo }>) {
                         <div
                           key={opt.value}
                           onClick={() => handleToggleScope(opt.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleToggleScope(opt.value) }}
                           className={`flex items-start gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all select-none ${
                             isSelected
                               ? 'border-[#00C2BB]/60 bg-[#00C2BB]/10 text-[var(--fcp-text-primary)]'

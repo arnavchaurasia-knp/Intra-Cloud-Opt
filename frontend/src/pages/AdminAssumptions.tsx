@@ -121,7 +121,7 @@ export function AdminAssumptions({ user }: Readonly<{ user: UserInfo }>) {
     }
   }
 
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { void refresh() }, [])
 
   const getEdit = (key: string) => edits[key] ?? ''
 
@@ -289,7 +289,7 @@ export function AdminAssumptions({ user }: Readonly<{ user: UserInfo }>) {
           </div>
           <p className="text-sm font-medium text-rose-500">{error}</p>
           <button
-            onClick={() => { setError(null); refresh() }}
+            onClick={() => { setError(null); void refresh() }}
             className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--facets-purple)] text-white text-xs font-semibold hover:bg-[var(--facets-purple-hover)] transition-colors cursor-pointer shadow-xs"
           >
             Retry Loading
@@ -569,7 +569,7 @@ export function AdminAssumptions({ user }: Readonly<{ user: UserInfo }>) {
                                           disabled={a.passthrough_enabled}
                                           onChange={e => handleValueChange(a.key, e.target.value)}
                                           onKeyDown={e => {
-                                            if (e.key === 'Enter') handleSave(a.key)
+                                            if (e.key === 'Enter') void handleSave(a.key)
                                             if (e.key === 'Escape') handleCancel(a.key)
                                           }}
                                           autoFocus
@@ -602,7 +602,7 @@ export function AdminAssumptions({ user }: Readonly<{ user: UserInfo }>) {
                                           value={editVal}
                                           onChange={e => handleValueChange(a.key, e.target.value)}
                                           onKeyDown={e => {
-                                            if (e.key === 'Enter') handleSave(a.key)
+                                            if (e.key === 'Enter') void handleSave(a.key)
                                             if (e.key === 'Escape') handleCancel(a.key)
                                           }}
                                           autoFocus
@@ -950,7 +950,7 @@ export function AdminAssumptions({ user }: Readonly<{ user: UserInfo }>) {
                   value={passthroughReason}
                   onChange={e => setPassthroughReason(e.target.value)}
                   onKeyDown={e => {
-                    if (e.key === 'Enter') handleConfirmPassthrough()
+                    if (e.key === 'Enter') void handleConfirmPassthrough()
                     if (e.key === 'Escape') setPassthroughModal(null)
                   }}
                   autoFocus

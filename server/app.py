@@ -24,6 +24,7 @@ from adapters.aws import pipeline
 from adapters.aws.catalog import loader, managed
 from adapters.registry import ROUTES, SIGNATURES
 from core.anchors import load_anchors
+from core.paths import safe_path
 from core.assertions import store as assertion_store
 from core.assume import parameters as parameter_store
 from adapters.aws.parameters import REGISTRY as PARAMETER_REGISTRY
@@ -311,7 +312,7 @@ def main(argv=None) -> int:
     ap.add_argument("--managed-db", help="managed-service snapshot (RDS, ElastiCache, OpenSearch); without it those lines pass through")
     ap.add_argument("--port", type=int, default=8080)
     a = ap.parse_args(argv)
-    state = State(managed.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None), load_anchors(pipeline.ANCHORS))
+    state = State(managed.load_combined(Path(safe_path(a.db)), Path(safe_path(a.managed_db)) if a.managed_db else None), load_anchors(pipeline.ANCHORS))
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(state))
     print(f"api on http://127.0.0.1:{a.port}/ (catalog {state.catalog.snapshot_id})", flush=True)
     srv.serve_forever()

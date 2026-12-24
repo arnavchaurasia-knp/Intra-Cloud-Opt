@@ -42,7 +42,7 @@ def classify(line: BillLine) -> tuple[Bucket, str]:
     lt, ut = line.line_type, strip_region_prefix(line.usage_type)
     if lt in _LEDGER or ut.startswith("ComputeSP") or "SavingsPlanNegation" in line.description:
         return Bucket.COMMITMENT_LEDGER, "commitment_ledger"
-    if re.search(r"^AWS Credits?\b|promotional credit", line.service + " " + line.description, re.I) and not ut:
+    if re.search(r"(?:^AWS Credits?\b)|(?:promotional credit)", line.service + " " + line.description, re.I) and not ut:
         return Bucket.ADJUSTMENTS, "adjustment"
     if line.row_id == "P-ADJ":
         return Bucket.ADJUSTMENTS, "pdf_reconciliation_adjustment"

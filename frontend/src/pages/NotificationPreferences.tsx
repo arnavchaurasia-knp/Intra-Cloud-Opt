@@ -71,7 +71,7 @@ export function NotificationPreferences({ user }: Readonly<{ user: UserInfo }>) 
   }
 
   useEffect(() => {
-    refresh()
+    void refresh()
   }, [isAdmin])
 
   const handleSaveUserPrefs = async (e: React.FormEvent) => {
@@ -474,7 +474,7 @@ export function NotificationPreferences({ user }: Readonly<{ user: UserInfo }>) 
           loading={intSaving}
           onConfirm={() => {
             if (deleteConfirm) {
-              handleDeleteConfiguredSecret(deleteConfirm)
+              void handleDeleteConfiguredSecret(deleteConfirm)
             }
           }}
         />

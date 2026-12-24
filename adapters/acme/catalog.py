@@ -14,7 +14,7 @@ from core.sweep.sweep import Availability
 
 CURRENCY = "EUR"
 REGION = "zone_alpha"
-GIB_PER_DECIMAL_TB = Decimal(10) ** 12 / Decimal(1024) ** 3
+GIB_PER_DECIMAL_TB = Decimal(10**12) / Decimal(1024**3)
 MINUTES_PER_HOUR = Decimal(60)
 
 

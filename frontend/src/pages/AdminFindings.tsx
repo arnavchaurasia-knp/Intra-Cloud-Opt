@@ -43,7 +43,7 @@ export function AdminFindings({ user }: Readonly<{ user: UserInfo }>) {
   const services = useMemo(() => {
     const set = new Set<string>()
     for (const f of findings) if (f.canonical_service) set.add(f.canonical_service)
-    return Array.from(set).sort()
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [findings])
 
   const refresh = useCallback(async () => {

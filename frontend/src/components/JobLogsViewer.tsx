@@ -111,7 +111,7 @@ export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: 
 
   useEffect(() => {
     setLoading(true)
-    fetchLogs()
+    void fetchLogs()
   }, [jobId, stream, level, script, search])
 
   useEffect(() => {
@@ -125,7 +125,7 @@ export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: 
     // When isRunning transitions from true to false (terminal state reached),
     // trigger one final fetch to ensure the final log lines are captured.
     if (prevIsRunningRef.current && !isRunning) {
-      fetchLogs()
+      void fetchLogs()
     }
     prevIsRunningRef.current = isRunning
   }, [isRunning])
@@ -140,7 +140,7 @@ export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: 
     } else if (data.records) {
       content = JSON.stringify(data.records, null, 2)
     }
-    navigator.clipboard.writeText(content)
+    void navigator.clipboard.writeText(content)
     setCopied(true)
     toast.success('Logs copied to clipboard')
     setTimeout(() => setCopied(false), 2000)

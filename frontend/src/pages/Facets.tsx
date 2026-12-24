@@ -30,7 +30,7 @@ function LogsPanel({ jobs }: Readonly<{ jobs: Job[] }>) {
   useEffect(() => {
     if (!selected) { setLines(null); return }
     setLoading(true)
-    facetsGetLogs(selected).then(l => { setLines(l); setLoading(false) })
+    void facetsGetLogs(selected).then(l => { setLines(l); setLoading(false) }).catch(() => { setLines([]); setLoading(false) })
   }, [selected])
 
   return (
@@ -306,7 +306,7 @@ export function Facets({ user }: Readonly<{ user: UserInfo }>) {
   const [jobs, setJobs] = useState<Job[] | null>(null)
   const [tab, setTab] = useState<'summary' | 'logs'>('summary')
 
-  useEffect(() => { facetsListJobs().then(setJobs) }, [])
+  useEffect(() => { void facetsListJobs().then(setJobs).catch(() => setJobs([])) }, [])
 
   return (
     <Layout user={user}>

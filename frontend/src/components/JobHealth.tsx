@@ -30,7 +30,7 @@ export function JobHealth({ jobId }: Readonly<{ jobId: string }>) {
       setLoading(false)
     }
   }
-  useEffect(() => { refresh() }, [jobId])
+  useEffect(() => { void refresh() }, [jobId])
 
   if (loading) {
     return (

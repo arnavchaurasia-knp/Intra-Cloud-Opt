@@ -31,7 +31,7 @@ export function AdminUsers({ user }: Readonly<{ user: UserInfo }>) {
   const refresh = () => listUsers().then(setUsers).catch(err => {
     setGlobalError(err instanceof Error ? err.message : 'load failed')
   })
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { void refresh() }, [])
 
   const filteredUsers = useMemo(() => {
     if (!users) return null

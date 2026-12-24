@@ -37,6 +37,7 @@ from core.assertions import store as assertion_store
 from core.assume import parameters as parameter_store
 from core.coverage import Bucket
 from core.levers import registry as lever_registry
+from core.paths import safe_path
 from core.money import Money
 from core.report import report as rpt
 from core.schema.resource_usage import CostSplit, DataRichness, OdBasis, ResourceUsage
@@ -690,10 +691,11 @@ def main(argv=None) -> int:
     ap.add_argument("--assertions", help="JSON file of customer assertions (core/assertions/store.py format)")
     ap.add_argument("--parameters", help="JSON file of numeric assumption values (core/assume/parameters.py format; no defaults exist)")
     a = ap.parse_args(argv)
-    cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
+    bill, db, managed_db = safe_path(a.bill), safe_path(a.db), safe_path(a.managed_db)
+    cat = mcatalog.load_combined(Path(db), Path(managed_db) if managed_db else None)
     try:
-        assertions, parameters = load_facts(a.assertions, a.parameters)
-        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS), assertions=assertions, parameters=parameters)))
+        assertions, parameters = load_facts(safe_path(a.assertions), safe_path(a.parameters))
+        print(rpt.render_text(run(Path(bill), cat, load_anchors(ANCHORS), assertions=assertions, parameters=parameters)))
     except InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

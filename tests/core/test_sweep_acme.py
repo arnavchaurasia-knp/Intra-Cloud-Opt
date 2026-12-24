@@ -84,7 +84,9 @@ class VmSweep(unittest.TestCase):
         self.assertEqual(r.status, Status.ALREADY_OPTIMAL)
 
     def test_same_pins_same_answer(self):
-        self.assertEqual(sweep(vm_usage(), CAT, AV), sweep(vm_usage(), CAT, AV))
+        first = sweep(vm_usage(), CAT, AV)
+        second = sweep(vm_usage(), CAT, AV)
+        self.assertEqual(first, second)
 
     def test_passthrough_states_carry_a_reason(self):
         u = dataclasses.replace(vm_usage(), service_class="network.unmodelled")

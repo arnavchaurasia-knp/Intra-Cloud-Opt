@@ -69,7 +69,7 @@ export function JobAssumptionsPanel({ jobId, canEdit, onRerunStarted }: Readonly
   }
 
   useEffect(() => {
-    loadData()
+    void loadData()
   }, [jobId])
 
   if (loading) {
