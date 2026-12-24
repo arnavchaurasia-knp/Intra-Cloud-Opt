@@ -15,8 +15,8 @@ ENV = "AWSOPT_ALLOWED_DIRS"
 
 def _roots() -> list[str]:
     named = [p for p in os.environ.get(ENV, "").split(os.pathsep) if p]
-    roots = [os.path.expanduser("~"), os.getcwd(), str(Path(__file__).resolve().parents[1]), tempfile.gettempdir(), "/tmp", *named]
-    return [os.path.realpath(r).rstrip(os.sep) + os.sep for r in roots]
+    roots = [os.path.expanduser("~"), os.getcwd(), str(Path(__file__).resolve().parents[1]), tempfile.gettempdir(), *named]
+    return [os.path.realpath(r).rstrip(os.sep) + os.sep for r in roots if os.path.realpath(r) != os.sep]
 
 
 def safe_path(path):
@@ -25,6 +25,8 @@ def safe_path(path):
         return path
     real = os.path.realpath(path)
     for root in _roots():
-        if root != os.sep and (real + os.sep).startswith(root):
+        if real.startswith(root):
+            return Path(real) if isinstance(path, Path) else real
+        if real + os.sep == root:                                      # the folder itself
             return Path(real) if isinstance(path, Path) else real
     raise SystemExit(f"STOP: {path} is outside the folders this tool may use. Add its folder to {ENV} to allow it.")
