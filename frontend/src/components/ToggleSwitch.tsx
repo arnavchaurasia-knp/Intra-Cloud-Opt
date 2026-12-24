@@ -63,6 +63,7 @@ export function ToggleSwitch({
   return (
     <div className={`flex items-start justify-between gap-4 ${className}`}>
       <div
+        role="presentation"
         className={`cursor-pointer select-none ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         onClick={() => !disabled && onChange(!checked)}
       >

@@ -72,7 +72,7 @@ export function AdminReportSettings({ user }: Readonly<{ user: UserInfo }>) {
       if (!silent) setLoading(false)
     }
   }
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { void refresh() }, [])
 
   const handleSave = async (setting: ReportSetting, value: string, customReason?: string) => {
     // Validate numeric

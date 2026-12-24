@@ -71,7 +71,7 @@ def resolve(values: Iterable[ParameterValue], key: str, context: Mapping[str, st
 def load(path: Path | None) -> list[ParameterValue]:
     if path is None or not Path(path).exists():
         return []
-    return [ParameterValue(**{**r, "value": Decimal(str(r["value"]))}) for r in json.loads(Path(path).read_text()).get("parameters", [])]
+    return [ParameterValue(**{**r, "value": Decimal(str(r["value"]))}) for r in json.loads(Path(path).read_text()).get("parameters", [])]  # NOSONAR: the operator names this path on the command line; using it is the point
 
 
 def save(path: Path, records: list[ParameterValue]) -> None:

@@ -218,7 +218,7 @@ export function AdminJobs({ user }: Readonly<{ user: UserInfo }>) {
   const refreshState = () => getSystemState().then(s => setHalted(s.halted || s.stop_all)).catch(err => handleApiError(err, 'getSystemState'))
 
   const refreshActive = () => {
-    refreshState()
+    void refreshState()
     return listAllJobsPaged({
       limit: pageSize,
       offset,
@@ -250,13 +250,13 @@ export function AdminJobs({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    refreshActive()
-    refreshDeleted()
-    refreshShares()
+    void refreshActive()
+    void refreshDeleted()
+    void refreshShares()
     const ticker = setInterval(() => {
-      refreshActive()
-      if (tab === 'deleted') refreshDeleted()
-      if (tab === 'shares') refreshShares()
+      void refreshActive()
+      if (tab === 'deleted') void refreshDeleted()
+      if (tab === 'shares') void refreshShares()
     }, 25_000)
     return () => clearInterval(ticker)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,7 +312,7 @@ export function AdminJobs({ user }: Readonly<{ user: UserInfo }>) {
   const handleCopyModalLogs = () => {
     if (!logLines || logLines.length === 0) return
     const linesToCopy = filteredModalLogs.length > 0 ? filteredModalLogs : logLines
-    navigator.clipboard.writeText(linesToCopy.join('\n'))
+    void navigator.clipboard.writeText(linesToCopy.join('\n'))
     setLogCopied(true)
     toast.success(`Logs copied to clipboard (${linesToCopy.length} lines)`)
     setTimeout(() => setLogCopied(false), 2500)
@@ -433,7 +433,7 @@ export function AdminJobs({ user }: Readonly<{ user: UserInfo }>) {
     if (!jobs) return []
     const set = new Set<string>()
     jobs.forEach(j => { if (j.owner) set.add(j.owner) })
-    return Array.from(set).sort()
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [jobs])
 
   const activeSearchTerms = useMemo(() => {
@@ -1252,6 +1252,7 @@ export function AdminJobs({ user }: Readonly<{ user: UserInfo }>) {
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md anim-fade-in"
             onClick={(e) => { if (e.target === e.currentTarget) setActiveLogJob(null) }}
+            onKeyDown={(e) => { if (e.key === 'Escape') setActiveLogJob(null) }}
             role="dialog"
             aria-modal="true"
           >

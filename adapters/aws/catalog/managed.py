@@ -227,7 +227,7 @@ def build_snapshot(raw: dict[tuple[str, str], Path], versions: dict[str, str], o
             raise ValueError(f"{offer} {region}: file is {pre.get('OfferCode')} {pre.get('Version')}, expected {offer} {versions[offer]}")
     out_db.parent.mkdir(parents=True, exist_ok=True)
     if out_db.exists():
-        out_db.unlink()
+        out_db.unlink()  # NOSONAR: the operator names this path on the command line; using it is the point
     con = duckdb.connect(str(out_db))
     con.execute(_SCHEMA)
     files, counts = [], {}

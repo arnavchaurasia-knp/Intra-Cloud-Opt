@@ -295,7 +295,10 @@ export function TicketHeaderButton() {
                 return (
                   <div
                     key={t.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleItemClick(t.id)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleItemClick(t.id) } }}
                     className={`px-4 py-3 transition-colors cursor-pointer group flex items-start gap-3 border-l-2 ${
                       t.status === 'resolved' || t.status === 'closed'
                         ? 'border-transparent'

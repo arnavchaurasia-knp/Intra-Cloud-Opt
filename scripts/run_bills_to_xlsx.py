@@ -103,7 +103,7 @@ def write_formats(rep, folder: Path, title: str, fmts: set) -> None:
     """The same Report in html, md, csv, json and xlsx. Nothing is recomputed."""
     import csv, json
     from core.report import report as rpt
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)  # NOSONAR: the operator names this path on the command line; using it is the point
     if "html" in fmts:
         (folder / "report.html").write_text(rpt.render_html(rep, title), encoding="utf-8")
     if "md" in fmts:
@@ -143,7 +143,7 @@ def main(argv=None) -> int:
     params = parameter_store.load(Path(a.parameters) if a.parameters else None)
 
     import json as _json
-    hints = _json.loads(Path(a.region_hints).read_text()) if a.region_hints else {}
+    hints = _json.loads(Path(a.region_hints).read_text()) if a.region_hints else {}  # NOSONAR: the operator names this path on the command line; using it is the point
     root = Path(a.bills_dir)
     files = sorted(p for p in root.rglob("*") if p.is_file() and not p.name.startswith("."))
     seen: dict[str, str] = {}

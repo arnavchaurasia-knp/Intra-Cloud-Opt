@@ -75,8 +75,8 @@ export function AdminNotifications({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    load()
-    loadSettings()
+    void load()
+    void loadSettings()
     markAllAsRead()
   }, [markAllAsRead])
 

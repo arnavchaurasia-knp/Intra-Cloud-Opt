@@ -66,7 +66,7 @@ export function Bills({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    refreshBills()
+    void refreshBills()
   }, [])
 
   // Close preview modal on Escape key
@@ -329,6 +329,7 @@ export function Bills({ user }: Readonly<{ user: UserInfo }>) {
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
           onClick={(e) => { if (e.target === e.currentTarget) setPreviewModalOpen(false) }}
+          onKeyDown={(e) => { if (e.key === 'Escape') setPreviewModalOpen(false) }}
           role="dialog"
           aria-modal="true"
         >

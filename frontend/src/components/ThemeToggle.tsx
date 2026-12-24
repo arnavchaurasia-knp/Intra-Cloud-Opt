@@ -72,7 +72,7 @@ export function ThemeToggle() {
         setTheme(next)
       })
 
-      transition.ready.finally(() => {
+      void transition.ready.catch(() => {}).finally(() => {
         // Clean up style tag after animation completes
         setTimeout(() => {
           const s = document.getElementById('theme-transition-dynamic-style')

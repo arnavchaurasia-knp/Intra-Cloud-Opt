@@ -61,7 +61,7 @@ export function AdminIntegrations({ user }: Readonly<{ user: UserInfo }>) {
       setLoading(false)
     }
   }
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { void refresh() }, [])
 
   const handleCatalogRefresh = async () => {
     setRefreshingCatalog(true)
@@ -395,7 +395,7 @@ export function AdminIntegrations({ user }: Readonly<{ user: UserInfo }>) {
           loading={saving}
           onConfirm={() => {
             if (deleteConfirm) {
-              handleDeleteSecret(deleteConfirm)
+              void handleDeleteSecret(deleteConfirm)
             }
           }}
         />

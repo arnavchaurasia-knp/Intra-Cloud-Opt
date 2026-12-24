@@ -64,7 +64,7 @@ export function Profile({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    refresh()
+    void refresh()
   }, [])
 
   const isDirty = originalProfile && profile

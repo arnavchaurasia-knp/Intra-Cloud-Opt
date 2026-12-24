@@ -531,7 +531,7 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
     runsCountRef.current = runs.length
   }, [runs.length])
 
-  useEffect(() => { listJobs().then(setJobs) }, [])
+  useEffect(() => { void listJobs().then(setJobs).catch(() => setJobs([])) }, [])
 
   // Single refetch callback used by initial load, polling, focus/visibility, and notification feed
   const refetchJob = useCallback(async (isCancelled?: () => boolean): Promise<Job | null> => {
@@ -613,7 +613,7 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
       }
     }
 
-    poll()
+    void poll()
 
     return () => {
       cancelled = true

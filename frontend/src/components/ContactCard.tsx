@@ -78,7 +78,8 @@ export function ContactCard() {
             aria-modal="true"
             aria-label="Contact us"
             className="w-full max-w-xl bg-[var(--fcp-bg-surface)] border border-[var(--fcp-border-subtle)] rounded-2xl shadow-2xl p-6 space-y-4 anim-scale-in text-[var(--fcp-text-primary)]"
-            onClick={e => e.stopPropagation()}>
+            onClick={e => e.stopPropagation()}
+            onKeyDown={e => { if (e.key !== 'Escape') e.stopPropagation() }}>
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs uppercase tracking-wider text-[#645DF6] mb-1 font-semibold">Need help?</p>

@@ -214,7 +214,10 @@ export function NotificationDropdown() {
               feed.slice(0, 15).map(item => (
                 <div
                   key={item.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleItemClick(item.link)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleItemClick(item.link) } }}
                   className={`px-4 py-3 transition-colors cursor-pointer flex items-start gap-3 group ${
                     isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-gray-50'
                   }`}
@@ -252,7 +255,7 @@ export function NotificationDropdown() {
           <div className={`px-4 py-2.5 border-t flex items-center justify-between text-xs ${
             isDark ? 'border-white/10 bg-white/[0.01]' : 'border-gray-200 bg-gray-50/50'
           }`}>
-            <span className={`text-[11px] ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+            <span className={`text-[11px] text-gray-500`}>
               Showing top {Math.min(feed.length, 15)} events
             </span>
             <Link

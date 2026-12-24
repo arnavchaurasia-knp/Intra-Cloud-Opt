@@ -51,7 +51,7 @@ function AuditDetailsFormatter({ details }: Readonly<{ details?: string }>) {
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation()
-    navigator.clipboard.writeText(raw)
+    void navigator.clipboard.writeText(raw)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
