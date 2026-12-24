@@ -38,7 +38,7 @@ export function Sidebar({ user, collapsed, onToggle }: SidebarProps) {
       title: 'Work',
       items: [
         { to: '/', label: 'Projects', icon: <ProjectsIcon /> },
-        { to: '/bills', label: 'Uploaded Bills', icon: <BillsIcon /> },
+        ...(user?.local ? [] : [{ to: '/bills', label: 'Uploaded Bills', icon: <BillsIcon /> }]),
       ],
     },
     {
@@ -73,7 +73,7 @@ export function Sidebar({ user, collapsed, onToggle }: SidebarProps) {
   ]
 
   // Pinned Bottom Section
-  const bottomItems: SidebarItem[] = [
+  const bottomItems: SidebarItem[] = user?.local ? [] : [
     { to: '/docs', label: 'Docs & API', icon: <DocsIcon /> },
     { to: '/tickets', label: 'Raise a Ticket', icon: <TicketIcon /> },
   ]
@@ -227,9 +227,11 @@ export function Sidebar({ user, collapsed, onToggle }: SidebarProps) {
       </nav>
 
       {/* Pinned Bottom Section: Docs, Raise a Ticket */}
-      <div className="border-t border-[var(--fcp-border-subtle)] p-2 space-y-0.5 bg-white/[0.01] shrink-0">
-        {visibleBottomItems.map(renderItem)}
-      </div>
+      {visibleBottomItems.length > 0 && (
+        <div className="border-t border-[var(--fcp-border-subtle)] p-2 space-y-0.5 bg-white/[0.01] shrink-0">
+          {visibleBottomItems.map(renderItem)}
+        </div>
+      )}
     </aside>
   )
 }

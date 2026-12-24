@@ -11,3 +11,10 @@ export const PHASES = [
 ] as const
 
 export const TOTAL_PHASES = PHASES.length
+
+// The same-cloud engine's phases; server/app.py keys its phase durations by these names.
+export const ENGINE_PHASES = [
+  { n: 1, name: 'route', title: 'Identify', label: 'Identifying your bill' },
+  { n: 2, name: 'optimize', title: 'Price', label: 'Reading and pricing each line against AWS options' },
+  { n: 3, name: 'report', title: 'Report', label: 'Building the report' },
+] as const

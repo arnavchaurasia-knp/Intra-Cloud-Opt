@@ -86,7 +86,8 @@ export async function createJob(
   file: File,
   prospect: string,
   onProgress?: (percent: number, statusText?: string) => void,
-  engine?: string
+  engine?: string,
+  region?: string
 ): Promise<{ id: string }> {
   // 1. Check if identical bill is already saved on server (deduplication)
   try {
@@ -122,6 +123,7 @@ export async function createJob(
     form.append('file', file)
     form.append('prospect_name', prospect)
     if (engine) form.append('engine', engine)
+    if (region) form.append('region', region)
 
     let res: Response
     try {

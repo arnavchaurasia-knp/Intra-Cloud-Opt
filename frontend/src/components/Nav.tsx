@@ -354,70 +354,72 @@ export function UserMenu({ user }: Readonly<{ user: UserInfo }>) {
           </div>
 
           {/* Section: Account & Core Configuration */}
-          <div className="space-y-0.5 py-1">
-            <Link
-              to="/profile"
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-[#00C2BB] flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
+          {!user.local && (
+            <div className="space-y-0.5 py-1">
+              <Link
+                to="/profile"
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-[#00C2BB] flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <span className="font-semibold block text-[var(--fcp-text-primary)]">User Profile</span>
+                    <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">Name, organization &amp; preferences</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-semibold block text-[var(--fcp-text-primary)]">User Profile</span>
-                  <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">Name, organization &amp; preferences</span>
-                </div>
-              </div>
-              <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
+                <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
 
-            <Link
-              to="/settings/notifications"
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-[#645DF6] flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                  </svg>
+              <Link
+                to="/settings/notifications"
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-[#645DF6] flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                  </div>
+                  <div>
+                    <span className="font-semibold block text-[var(--fcp-text-primary)]">Notifications &amp; Delivery</span>
+                    <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">Email &amp; Slack alert channels</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-semibold block text-[var(--fcp-text-primary)]">Notifications &amp; Delivery</span>
-                  <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">Email &amp; Slack alert channels</span>
-                </div>
-              </div>
-              <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
+                <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
 
-            <Link
-              to="/profile/tokens"
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-emerald-500 flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                  </svg>
+              <Link
+                to="/profile/tokens"
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-[var(--fcp-text-primary)] hover:bg-[var(--fcp-bg-surface-hover)] transition-colors group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--fcp-bg-surface-hover)] border border-[var(--fcp-border-subtle)] text-emerald-500 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <span className="font-semibold block text-[var(--fcp-text-primary)]">API Tokens</span>
+                    <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">REST API &amp; MCP access keys</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="font-semibold block text-[var(--fcp-text-primary)]">API Tokens</span>
-                  <span className="text-[10px] text-[var(--fcp-text-tertiary)] block">REST API &amp; MCP access keys</span>
-                </div>
-              </div>
-              <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
-          </div>
+                <svg className="w-3.5 h-3.5 text-[var(--fcp-text-tertiary)] group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            </div>
+          )}
 
           {/* Section: Admin Operations (if admin) */}
           {isAdmin && (
@@ -457,23 +459,25 @@ export function UserMenu({ user }: Readonly<{ user: UserInfo }>) {
           )}
 
           {/* Section: Sign Out */}
-          <div className="pt-2 mt-1 border-t border-[var(--fcp-border-subtle)]">
-            <button
-              onClick={async () => {
-                setOpen(false)
-                await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-                window.location.replace('/login')
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-            >
-              <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                </svg>
-              </div>
-              <span className="font-semibold">Sign Out</span>
-            </button>
-          </div>
+          {!user.local && (
+            <div className="pt-2 mt-1 border-t border-[var(--fcp-border-subtle)]">
+              <button
+                onClick={async () => {
+                  setOpen(false)
+                  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+                  window.location.replace('/login')
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                  </svg>
+                </div>
+                <span className="font-semibold">Sign Out</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

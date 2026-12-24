@@ -81,7 +81,7 @@ function SectionBlock({ heading, body }: Readonly<{ heading: string; body: strin
   )
 }
 
-export function Summary({ markdown }: Readonly<{ markdown: string }>) {
+export function Summary({ markdown, title = 'AI Summary' }: Readonly<{ markdown: string; title?: string }>) {
   const blocks = parseBlocks(markdown)
 
   return (
@@ -89,16 +89,16 @@ export function Summary({ markdown }: Readonly<{ markdown: string }>) {
       <div className="flex items-center gap-2 mb-4">
         <span className="text-[#00C2BB]">◈</span>
         <h3 className="text-sm font-semibold text-[#00C2BB] uppercase tracking-wider">
-          AI Summary
+          {title}
         </h3>
       </div>
 
       {blocks.map((block, i) => {
         if (block.type === 'intro') {
           return (
-            <p key={`intro-${i}`} className="text-sm text-gray-300 leading-relaxed">
-              {block.body}
-            </p>
+            <div key={`intro-${i}`} className="text-sm text-gray-300 leading-relaxed [&_strong]:text-white">
+              <ReactMarkdown>{block.body}</ReactMarkdown>
+            </div>
           )
         }
         return (

@@ -28,6 +28,7 @@ from core.paths import safe_path
 from core.assertions import store as assertion_store
 from core.assume import parameters as parameter_store
 from adapters.aws.parameters import REGISTRY as PARAMETER_REGISTRY
+from server import export
 from core.report import report as rpt
 from core.route.gate import route
 from core.schema.route_record import GateOutcome
@@ -37,8 +38,8 @@ JOBS_DIR = ROOT / "data" / "jobs"
 PARAMETERS = ROOT / "data" / "parameters.json"        # numeric assumption values (no defaults exist; a lever shows no figure until one is supplied)
 ASSERTIONS = ROOT / "data" / "assertions.json"      # customer assertions (K3), one file, read afresh by every run
 ENGINE = "intra-cloud-opt-v1"
-USER = {"email": "local@localhost", "name": "Local user", "role": "user", "is_admin": False, "is_facets_employee": False}
-PHASES = ("route", "ingest", "optimize", "report")
+USER = {"email": "local@localhost", "name": "Local user", "role": "user", "is_admin": False, "is_facets_employee": False,
+        "local": True}   # no accounts, tickets, docs or bill library here: the UI hides those controls
 
 
 def _now() -> str:
@@ -87,8 +88,9 @@ def summary_markdown(rep: rpt.Report, record) -> str:
 
 
 class Job:
-    def __init__(self, jid: str, prospect: str, filename: str, path: Path):
+    def __init__(self, jid: str, prospect: str, filename: str, path: Path, region: str = ""):
         self.id, self.prospect, self.filename, self.path = jid, prospect, filename, path
+        self.region = region              # chosen at upload, only for lines that name no region; "" = none chosen
         self.status, self.error, self.created = "pending", "", _now()
         self.phase, self.phase_n, self.logs = "", 0, []
         self.report: rpt.Report | None = None
@@ -104,7 +106,7 @@ class Job:
     def as_job(self) -> dict:
         return {"id": self.id, "owner": USER["email"], "prospect": self.prospect, "status": self.status,
                 "aws_spend": float(self.report.coverage.input_total.amount) if self.report else None,
-                "gcp_od": None, "error": self.error, "created_at": self.created, "engine": ENGINE, "engine_version": "v1"}
+                "gcp_od": None, "error": self.error, "created_at": self.created, "engine": ENGINE, "engine_version": "1"}
 
     def as_run(self) -> dict:
         rep = self.report
@@ -121,9 +123,19 @@ class State:
         self.catalog, self.anchors, self.jobs = catalog, anchors, {}
         self.lock = threading.Lock()
 
+    def regions(self) -> list[str]:
+        return sorted({o.region_ref for o in self.catalog.offers})
+
     def run_job(self, job: Job):
         job.status = "running"
+        job.durations = {}
         t0 = time.time()
+
+        def done(num: int, name: str):
+            nonlocal t0
+            job.durations[name] = {"num": num, "name": name, "duration_seconds": round(time.time() - t0, 2), "completed_at": _now()}
+            t0 = time.time()
+
         try:
             job.phase, job.phase_n = "route", 1
             rec = route(job.path, SIGNATURES, ROUTES)
@@ -133,13 +145,14 @@ class State:
                             f"confidence={s.confidence.value} basis={s.cost_basis_hint.value}")
             job.log("INFO", "router evidence: " + ", ".join(s.evidence))
             job.log("INFO", f"gate: {rec.gate.outcome.value}: {rec.gate.reason}")
-            job.durations["route"] = {"num": 1, "name": "route", "duration_seconds": round(time.time() - t0, 2), "completed_at": _now()}
+            done(1, "route")
             if rec.gate.outcome is not GateOutcome.PROCEED:
                 raise pipeline.InputError(f"{rec.gate.outcome.value}: {rec.gate.reason}")
-            job.phase, job.phase_n = "optimize", 3
+            job.phase, job.phase_n = "optimize", 2
             rep = pipeline.run(job.path, self.catalog, self.anchors, assertions=assertion_store.load(ASSERTIONS),
-                               parameters=parameter_store.load(PARAMETERS))
-            job.phase, job.phase_n = "report", 4
+                               parameters=parameter_store.load(PARAMETERS), region_hint=job.region or None)
+            done(2, "optimize")
+            job.phase, job.phase_n = "report", 3
             job.report = rep
             job.html = rpt.render_html(rep, job.prospect or "Optimization report", "/api/assertions", f"/api/jobs/{job.id}/retry")
             job.md = rpt.render_text(rep)
@@ -147,7 +160,7 @@ class State:
             job.confidence = f"{rep.coverage.classified_share:.0%} classified" if rep.coverage.classified_share is not None else ""
             job.log("INFO", f"coverage reconciles to {rep.coverage.input_total.amount:,.2f}; headline "
                             f"{rep.headline_low.amount:,.2f} to {rep.headline_high.amount:,.2f}")
-            job.durations["report"] = {"num": 4, "name": "report", "duration_seconds": round(time.time() - t0, 2), "completed_at": _now()}
+            done(3, "report")
             job.status = "done"
         except pipeline.InputError as e:
             job.status, job.error = "failed", str(e)
@@ -155,6 +168,30 @@ class State:
         except Exception as e:                      # a crash is a failed job with its message, never a silent hang
             job.status, job.error = "failed", f"{type(e).__name__}: {e}"
             job.log("ERROR", job.error)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+EXPORTS = {   # ?format= -> (file suffix, content type, builder(report, title))
+    "xlsx": (".xlsx", XLSX, lambda rep, title: export.to_xlsx(rep)),
+    "csv": (".csv", "text/csv; charset=utf-8", lambda rep, title: export.to_csv(rep)),
+    "json": (".json", "application/json", lambda rep, title: export.to_json(rep)),
+    "summary": ("-summary.html", "text/html; charset=utf-8", export.to_summary_html),
+}
+
+
+def confirmations(rep: rpt.Report) -> list[dict]:
+    """What the customer can still confirm: one item per (key, scope), with the saving it would unlock."""
+    items: dict[tuple, dict] = {}
+    for r in rep.rows:
+        if not r.confirm_key or r.potential_saving is None or not r.potential_saving.amount:
+            continue
+        kind, sid = r.confirm_scope
+        it = items.setdefault((r.confirm_key, kind, sid, r.upper_bound), {
+            "key": r.confirm_key, "scope_kind": kind, "scope_id": sid, "upper_bound": r.upper_bound,
+            "saving": Decimal(0), "rows": 0, "example": r.label})
+        it["saving"] += r.potential_saving.amount
+        it["rows"] += 1
+    return [{**it, "saving": float(it["saving"])} for it in sorted(items.values(), key=lambda i: -i["saving"])]
 
 
 def parse_multipart(headers, body: bytes) -> dict:
@@ -197,6 +234,8 @@ def make_handler(state: State):
                 return self._send(200, {"default_engine": ENGINE, "default_export_format": "html", "email_notifications": False})
             if p == "/api/bills/check":
                 return self._send(200, {"exists": False})
+            if p == "/api/regions":
+                return self._send(200, {"regions": state.regions()})
             if p == "/api/parameters":
                 return self._send(200, {"registry": {k: {"label": v.label, "unit": v.unit, "min": str(v.minimum), "max": str(v.maximum), "meaning": v.meaning}
                                                      for k, v in PARAMETER_REGISTRY.items()},
@@ -219,6 +258,8 @@ def make_handler(state: State):
                     runs = [j.as_run()] if j.report else []
                     return self._send(200, {"runs": runs, "currency": {"currency": "USD", "symbol": "$", "fx_rate": 1.0,
                                             "aws_fx_rate": 1.0, "aws_cost_currency": "USD", "label": "USD", "source": "bill"}})
+                if sub == "confirmations":
+                    return self._send(200, {"items": confirmations(j.report) if j.report else []})
                 if sub == "summary":
                     return self._send(200, j.summary, "text/markdown") if j.report else self._send(404, "")
                 if sub == "logs":
@@ -228,6 +269,17 @@ def make_handler(state: State):
                     if not j.report:
                         return self._send(404, {"error": "no report"})
                     fmt = (q.get("format") or ["html"])[0]
+                    if fmt == "bill":                       # the uploaded file, byte for byte
+                        name = "".join(c for c in Path(j.filename).name if c.isalnum() or c in "._- ") or "bill"
+                        return self._send(200, j.path.read_bytes(), "application/octet-stream",
+                                          {"Content-Disposition": f'attachment; filename="{name}"'})
+                    if fmt == "csv" and (q.get("level") or [""])[0] != "line-item":
+                        return self._send(200, export.totals_csv(j.report), "text/csv; charset=utf-8",
+                                          {"Content-Disposition": f'attachment; filename="{j.id}-totals.csv"'})
+                    if fmt in EXPORTS:
+                        suffix, ctype, make = EXPORTS[fmt]
+                        return self._send(200, make(j.report, j.prospect), ctype,
+                                          {"Content-Disposition": f'attachment; filename="{j.id}{suffix}"'})
                     if fmt in ("md", "txt"):
                         return self._send(200, j.md, "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{j.id}.txt"'})
                     return self._send(200, j.html, "text/html; charset=utf-8", {"Content-Disposition": f'attachment; filename="{j.id}.html"'})
@@ -257,13 +309,16 @@ def make_handler(state: State):
                     fname, data = fields["file"]
                 except Exception:
                     return self._send(400, {"error": "expected a multipart upload with a 'file' field"})
+                region = (fields.get("region") or (None, b""))[1].decode(errors="replace").strip()
+                if region and region not in state.regions():
+                    return self._send(400, {"error": f"no price list is loaded for region {region!r}"})
                 jid = uuid.uuid4().hex[:12]
                 folder = JOBS_DIR / jid
                 folder.mkdir(parents=True, exist_ok=True)
                 path = folder / "input"                 # no extension on purpose: the router never uses it
                 path.write_bytes(data)
                 prospect = (fields.get("prospect_name") or (None, b""))[1].decode() or fname or "bill"
-                job = Job(jid, prospect, fname or "", path)
+                job = Job(jid, prospect, fname or "", path, region)
                 state.jobs[jid] = job
                 threading.Thread(target=state.run_job, args=(job,), daemon=True).start()
                 return self._send(200, {"id": jid})
@@ -294,7 +349,8 @@ def make_handler(state: State):
                 return self._send(200, {"assertions": [a.__dict__ for a in assertion_store.load(ASSERTIONS)]})
             if p.endswith("/retry"):                  # re-run with the assertions as they stand now
                 j = state.jobs.get(p.split("/")[3]) if len(p.split("/")) > 4 else None
-                if j is not None:
+                if j is not None and j.status not in ("pending", "running"):
+                    j.status = "pending"          # set before the thread starts, so a poll never reads the old "done"
                     threading.Thread(target=state.run_job, args=(j,), daemon=True).start()
                 return self._send(200, {"ok": True})
             if p.endswith("/cancel"):

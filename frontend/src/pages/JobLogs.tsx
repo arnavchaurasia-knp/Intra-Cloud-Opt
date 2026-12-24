@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Layout } from '../components/Layout'
 import { BackButton } from '../components/BackButton'
+import { ENGINE_ID } from '../api/engine'
 import { JobLogsViewer } from '../components/JobLogsViewer'
 import { getJob } from '../api/jobs'
 import type { Job } from '../api/jobs'
@@ -49,7 +50,7 @@ export function JobLogs({ user }: Readonly<{ user: UserInfo }>) {
                 )}
               </div>
               <p className="text-xs text-[var(--fcp-text-secondary)] mt-0.5">
-                Full-screen execution console, agent diagnostics, and orchestration telemetry
+                {job?.engine === ENGINE_ID ? 'Full-screen run log' : 'Full-screen execution console, agent diagnostics, and orchestration telemetry'}
               </p>
             </div>
           </div>
@@ -68,6 +69,7 @@ export function JobLogs({ user }: Readonly<{ user: UserInfo }>) {
           <div className="anim-fade-in">
             <JobLogsViewer
               jobId={id}
+              singleStream={job?.engine === ENGINE_ID}
               isRunning={job ? job.status === 'running' || job.status === 'pending' : false}
               initialStream={validStream}
             />

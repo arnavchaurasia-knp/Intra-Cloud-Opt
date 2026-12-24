@@ -43,7 +43,7 @@ export function DropZone({ onChange, file, inputId }: Props) {
           </div>
           {file.size > 100 * 1024 * 1024 && (
             <div className="mt-2 px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-400 max-w-md">
-              ⚠️ Large uncompressed bill ({(file.size / (1024 * 1024)).toFixed(0)} MB). Direct browser upload may exceed Cloudflare/proxy limits. Uploading a gzip-compressed version (<code>.csv.gz</code> or <code>.zip</code>) is recommended.
+              ⚠️ Large bill ({(file.size / (1024 * 1024)).toFixed(0)} MB). Trim it to a single month and the accounts you need. Compressed files are not read.
             </div>
           )}
         </div>

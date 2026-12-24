@@ -78,7 +78,8 @@ function renderEngineLine(line: string) {
   return <span className="text-slate-200">{line}</span>
 }
 
-export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: { jobId: string; isRunning: boolean; initialStream?: 'pipeline' | 'engine' | 'diagnostics' }) {
+export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline', singleStream = false }: { jobId: string; isRunning: boolean; initialStream?: 'pipeline' | 'engine' | 'diagnostics'; singleStream?: boolean }) {
+  // singleStream: the server keeps one unfiltered log, so the stream tabs and filters would do nothing.
   const [stream, setStream] = useState<'pipeline' | 'engine' | 'diagnostics'>(initialStream)
   const [level, setLevel] = useState<string>('info')
   const [script, setScript] = useState<string>('')
@@ -150,7 +151,7 @@ export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: 
     <div className="bg-[var(--fcp-bg-surface)] border border-[var(--fcp-border-subtle)] rounded-xl p-5 space-y-4 shadow-[var(--fcp-card-shadow)]">
       {/* Header controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--fcp-border-subtle)] pb-4">
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2 ${singleStream ? 'invisible' : ''}`}>
           <span className="text-sm font-semibold text-[color:var(--fcp-text-primary)]">Stream:</span>
           <div className="inline-flex rounded-lg bg-[var(--fcp-bg-canvas)] p-1 border border-[var(--fcp-border-subtle)] text-xs gap-1">
             {(['pipeline', 'engine', 'diagnostics'] as const).map(s => {
@@ -213,7 +214,7 @@ export function JobLogsViewer({ jobId, isRunning, initialStream = 'pipeline' }: 
       </div>
 
       {/* Filter bar for pipeline stream */}
-      {stream === 'pipeline' && (
+      {stream === 'pipeline' && !singleStream && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-[color:var(--fcp-text-tertiary)] mb-1 font-semibold">Min Level</label>

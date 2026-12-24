@@ -11,7 +11,7 @@ import { shareJob } from '../api/admin'
 import type { Job, Progress, RunResult } from '../api/jobs'
 import type { UserInfo } from '../api/auth'
 import { useTitle } from '../lib/useTitle'
-import { PHASES, TOTAL_PHASES } from '../lib/phases'
+import { PHASES, ENGINE_PHASES } from '../lib/phases'
 import { toast } from 'sonner'
 import { useNotifications, triggerNotificationRefresh } from '../lib/notificationsContext'
 import { JobHealth } from '../components/JobHealth'
@@ -19,6 +19,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { formatMoney } from '../lib/preferencesContext'
 import { JobLogsViewer } from '../components/JobLogsViewer'
 import { JobAssumptionsPanel } from '../components/JobAssumptionsPanel'
+import { EnginePanel } from '../components/EnginePanel'
+import { ENGINE_ID } from '../api/engine'
 import { BackButton } from '../components/BackButton'
 
 function pctVsAws(gcp: number, aws: number): { label: string; positive: boolean } | null {
@@ -48,7 +50,7 @@ function TotalsCard({ run, fallback, currency }: Readonly<{ run: RunResult | nul
     )
   }
   const rows: Array<{ label: string; value: number; compare: boolean }> = [
-    { label: 'AWS Mapped Cost',            value: run.aws_total,   compare: false },
+    { label: 'AWS billed spend',           value: run.aws_total,   compare: false },
     { label: 'After optimization (On-Demand, low estimate)', value: run.gcp_od, compare: true },
     { label: 'After optimization (On-Demand, high estimate)', value: run.gcp_1yr_cud, compare: true },
   ]
@@ -58,12 +60,11 @@ function TotalsCard({ run, fallback, currency }: Readonly<{ run: RunResult | nul
         <h3 className="text-sm font-semibold text-[#00C2BB] uppercase tracking-wider">
           Same-cloud optimization
         </h3>
-        <span className="text-xs text-gray-400">Section A workload baseline</span>
       </div>
       <div className="divide-y divide-white/5">
         {rows.map((r, i) => {
           const pct = r.compare ? pctVsAws(r.value, run.aws_total) : null
-          const isAws = r.label === 'AWS Mapped Cost'
+          const isAws = r.label === 'AWS billed spend'
           const fx = isAws ? awsFx : gcpFx
           return (
             <div key={r.label}
@@ -85,7 +86,7 @@ function TotalsCard({ run, fallback, currency }: Readonly<{ run: RunResult | nul
         })}
       </div>
       <p className="mt-3 text-xs text-gray-500 leading-relaxed border-t border-white/5 pt-2">
-        * Priced workload baseline matches Section A headline cards. Non-workload &amp; unpriced items carry 1:1 passthroughs in report Section B.
+        * On-Demand, like-for-like. Lines with no proven saving stay at their billed cost.
       </p>
     </div>
   )
@@ -190,7 +191,7 @@ function detectWrongCloud(err: string): WrongCloudInfo | null {
   return null
 }
 
-function WrongCloudCard({ info }: Readonly<{ info: WrongCloudInfo }>) {
+function WrongCloudCard({ info, sameCloud }: Readonly<{ info: WrongCloudInfo; sameCloud: boolean }>) {
   return (
     <div className={`${info.color} border rounded-xl p-5 text-sm space-y-4 anim-scale-in`}>
       <div className="flex items-start gap-3">
@@ -200,8 +201,12 @@ function WrongCloudCard({ info }: Readonly<{ info: WrongCloudInfo }>) {
             {info.cloud} bill detected
           </p>
           <p className="text-gray-400 mt-1 leading-relaxed">
-            This tool maps <span className="text-white font-medium">AWS</span> costs to their equivalent{' '}
-            <span className="text-white font-medium">Google Cloud</span> services — it cannot process {info.cloud} exports.
+            {sameCloud ? (
+              <>This tool finds savings within <span className="text-white font-medium">AWS</span></>
+            ) : (
+              <>This tool maps <span className="text-white font-medium">AWS</span> costs to their equivalent{' '}
+                <span className="text-white font-medium">Google Cloud</span> services</>
+            )} — it cannot process {info.cloud} exports.
           </p>
         </div>
       </div>
@@ -242,17 +247,20 @@ const PHASE_LABELS: Record<number, string> = {
   6: 'Generating the HTML Report',
 }
 
-function PhaseProgress({ phase }: Readonly<{ phase: number }>) {
-  const label = PHASE_LABELS[phase] ?? 'Initializing…'
+function PhaseProgress({ phase, sameCloud }: Readonly<{ phase: number; sameCloud: boolean }>) {
+  const steps = sameCloud
+    ? ENGINE_PHASES.map(p => ({ n: p.n as number, label: p.label as string }))
+    : PHASES.map(p => ({ n: p.n as number, label: PHASE_LABELS[p.n] }))
+  const label = steps.find(p => p.n === phase)?.label ?? 'Initializing…'
   return (
     <div className="mt-3 pt-3 border-t border-[#645DF6]/20">
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs uppercase tracking-wider text-gray-400">Currently</span>
-        <span className="text-xs text-gray-500 tabular-nums">Step {phase} of {TOTAL_PHASES}</span>
+        <span className="text-xs text-gray-500 tabular-nums">Step {phase} of {steps.length}</span>
       </div>
       <p key={label} className="phase-label-enter text-sm text-gray-200"><GlitchText text={label} /></p>
       <div className="mt-3 flex gap-1">
-        {[1, 2, 3, 4, 5, 6].map(n => (
+        {steps.map(({ n }) => (
           <div key={n}
             className={`h-1.5 flex-1 rounded-full overflow-hidden ${n > phase ? 'bg-white/10' : ''}`}>
             {n <= phase && (
@@ -270,6 +278,10 @@ function PhaseProgress({ phase }: Readonly<{ phase: number }>) {
 
 function JobActivityCard({ job, progress }: Readonly<{ job: Job; progress: Progress | null }>) {
   const durations = progress?.phase_durations
+  const sameCloud = job.engine === ENGINE_ID
+  const phases = sameCloud
+    ? ENGINE_PHASES.map(p => ({ n: p.n as number, key: p.name as string, name: p.title as string }))
+    : PHASES.map(p => ({ n: p.n as number, key: String(p.n), name: p.name as string }))
   return (
     <div className="bg-white/[0.02] border border-white/10 rounded-xl p-4 text-xs space-y-3 anim-fade-in">
       <h3 className="font-semibold text-gray-300 uppercase tracking-wider text-[11px] flex items-center justify-between">
@@ -298,8 +310,8 @@ function JobActivityCard({ job, progress }: Readonly<{ job: Job; progress: Progr
         <div className="pt-2 border-t border-white/5 space-y-1.5">
           <span className="text-gray-500 block text-[10px] uppercase font-semibold">Phase Tracking</span>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {PHASES.map(({ n, name }) => {
-              const info = durations[String(n)] as
+            {phases.map(({ n, key, name }) => {
+              const info = (durations as Record<string, unknown>)[key] as
                 | { name?: string; duration_seconds?: number; status?: string }
                 | undefined
               // Terminal state per phase: reached (in checkpoint) → its status;
@@ -318,7 +330,7 @@ function JobActivityCard({ job, progress }: Readonly<{ job: Job; progress: Progr
                   className={`bg-white/[0.02] border border-white/5 rounded px-2 py-1.5 flex items-center justify-between ${reached ? '' : 'opacity-60'}`}>
                   <span className="text-gray-400 truncate pr-1">
                     <span className={`${mark.cls} mr-1`}>{mark.icon}</span>
-                    P{n}: {info?.name || name || PHASE_LABELS[n] || 'Phase'}
+                    P{n}: {(!sameCloud && info?.name) || name || PHASE_LABELS[n] || 'Phase'}
                   </span>
                   <span className="text-gray-200 font-mono text-[10px] shrink-0">
                     {info?.duration_seconds !== undefined ? `${info.duration_seconds}s` : ''}
@@ -657,13 +669,17 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#645DF6] opacity-75" />
                 <span className="relative inline-flex rounded-full w-3 h-3 bg-[#645DF6]" />
               </span>
-              <p className="text-sm text-gray-400">Loading estimation report…</p>
+              <p className="text-sm text-gray-400">Loading report…</p>
             </div>
           )}
         </div>
       </Layout>
     )
   }
+
+  // The same-cloud server has no share, refine, cancel or run-history endpoints and runs no AI agent.
+  const isEngine = job.engine === ENGINE_ID
+  const showContact = !isEngine || Boolean(import.meta.env.VITE_CONTACT_EMAIL)
 
   return (
     <Layout user={user}>
@@ -692,21 +708,29 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00C2BB] opacity-60" />
                   <span className="relative inline-flex rounded-full w-2.5 h-2.5 bg-[#00C2BB]" />
                 </span>
-                <strong className="text-[#00C2BB]">AI Agent Running</strong>
+                <strong className="text-[#00C2BB]">{isEngine ? 'Analysing your bill' : 'AI Agent Running'}</strong>
               </div>
-              <p className="text-gray-300">An AI agent is analyzing your bill and mapping each AWS line item to its GCP equivalent. This typically takes 10–30 minutes.</p>
-              <p className="text-gray-400 text-xs mt-1">We'll email you when it's ready — you can close this tab.</p>
-              <PhaseProgress phase={progress?.phase_number || 1} />
-              <div className="mt-4 pt-3 border-t border-[#645DF6]/20 flex items-center justify-between">
-                {cancelError && <span className="text-xs text-orange-400">{cancelError}</span>}
-                <button
-                  onClick={() => setCancelConfirmOpen(true)}
-                  disabled={cancelling}
-                  className="px-3 py-1.5 rounded-lg border border-orange-500/30 text-xs font-medium text-orange-400 hover:bg-orange-500/10 disabled:opacity-40 transition-colors ml-auto cursor-pointer"
-                >
-                  {cancelling ? 'Stopping…' : 'Cancel / Stop'}
-                </button>
-              </div>
+              {isEngine ? (
+                <p className="text-gray-300">Checking each AWS line item for a cheaper like-for-like AWS option. This usually takes under a minute.</p>
+              ) : (
+                <>
+                  <p className="text-gray-300">An AI agent is analyzing your bill and mapping each AWS line item to its GCP equivalent. This typically takes 10–30 minutes.</p>
+                  <p className="text-gray-400 text-xs mt-1">We'll email you when it's ready — you can close this tab.</p>
+                </>
+              )}
+              <PhaseProgress phase={progress?.phase_number || 1} sameCloud={isEngine} />
+              {!isEngine && (
+                <div className="mt-4 pt-3 border-t border-[#645DF6]/20 flex items-center justify-between">
+                  {cancelError && <span className="text-xs text-orange-400">{cancelError}</span>}
+                  <button
+                    onClick={() => setCancelConfirmOpen(true)}
+                    disabled={cancelling}
+                    className="px-3 py-1.5 rounded-lg border border-orange-500/30 text-xs font-medium text-orange-400 hover:bg-orange-500/10 disabled:opacity-40 transition-colors ml-auto cursor-pointer"
+                  >
+                    {cancelling ? 'Stopping…' : 'Cancel / Stop'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -715,13 +739,14 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
               <TotalsCard run={runs[0] ?? null} fallback={job.aws_spend} currency={currency} />
 
               <p className="text-xs text-gray-500 leading-relaxed -mt-2 anim-fade-in">
-                AI-generated estimate — verify before sharing. If a mapping looks off,
-                hit "Refine this report" below and tell the agent what to change.
+                {isEngine
+                  ? 'Calculated from your bill and AWS public On-Demand prices. Verify before sharing.'
+                  : 'AI-generated estimate — verify before sharing. If a mapping looks off, hit "Refine this report" below and tell the agent what to change.'}
               </p>
 
               {summary && (
                 <Reveal>
-                  <Summary markdown={summary} />
+                  <Summary markdown={summary} title={isEngine ? 'Summary' : undefined} />
                 </Reveal>
               )}
 
@@ -759,33 +784,50 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
                     title="Download original uploaded AWS Bill file">
                     ↓ Original Bill
                   </a>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <button
-                    onClick={submitShare}
-                    disabled={sharing}
-                    className="text-xs px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/5 text-gray-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <span>🔗</span>
-                    <span>{sharing ? 'Generating link…' : 'Share Report Link (90-day)'}</span>
-                  </button>
-                  {shareUrl && (
-                    <span className="text-xs text-[#00C2BB] truncate">
-                      Link copied to clipboard! ({window.location.origin}{shareUrl})
-                    </span>
+                  {job.engine === ENGINE_ID && (
+                    <a href={downloadURL(job.id, undefined, 'summary')}
+                      className="col-span-full rounded-lg border border-white/10 hover:border-[#645DF6]/50 hover:bg-white/[0.04]
+                        py-2.5 font-medium text-gray-300 hover:text-white text-center text-sm block transition-colors duration-150"
+                      title="One page for the prospect. Open it and print to get a PDF.">
+                      ↓ Prospect summary (print to PDF)
+                    </a>
                   )}
                 </div>
+                {!isEngine && (
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <button
+                      onClick={submitShare}
+                      disabled={sharing}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/5 text-gray-300 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <span>🔗</span>
+                      <span>{sharing ? 'Generating link…' : 'Share Report Link (90-day)'}</span>
+                    </button>
+                    {shareUrl && (
+                      <span className="text-xs text-[#00C2BB] truncate">
+                        Link copied to clipboard! ({window.location.origin}{shareUrl})
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <Reveal delay={100}>
-                <JobAssumptionsPanel
-                  jobId={job.id}
-                  canEdit={user.is_admin || job.owner === user.email}
-                  onRerunStarted={() => {
-                    setJob(prev => prev ? { ...prev, status: 'running' } : null)
-                    setProgress({ phase_number: 1, phase_name: 'Ingestion', activity: 'Re-running pipeline with custom assumptions…' } as any)
-                  }}
-                />
+                {job.engine === ENGINE_ID ? (
+                  <EnginePanel jobId={job.id} onApplied={() => {
+                    void getRuns(job.id).then(r => setRuns(r.runs))
+                    void getSummary(job.id).then(s => { if (s) setSummary(s) })
+                  }} />
+                ) : (
+                  <JobAssumptionsPanel
+                    jobId={job.id}
+                    canEdit={user.is_admin || job.owner === user.email}
+                    onRerunStarted={() => {
+                      setJob(prev => prev ? { ...prev, status: 'running' } : null)
+                      setProgress({ phase_number: 1, phase_name: 'Ingestion', activity: 'Re-running pipeline with custom assumptions…' } as any)
+                    }}
+                  />
+                )}
               </Reveal>
 
               {user.is_admin && (
@@ -908,14 +950,16 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
                 </>
               )}
 
-              <Reveal delay={60}>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-gray-500 mb-2">Export history</p>
-                  <RunHistory jobId={job.id} runs={runs} />
-                </div>
-              </Reveal>
+              {!isEngine && (
+                <Reveal delay={60}>
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-gray-500 mb-2">Export history</p>
+                    <RunHistory jobId={job.id} runs={runs} />
+                  </div>
+                </Reveal>
+              )}
 
-              {!refineOpen ? (
+              {isEngine ? null : !refineOpen ? (
                 <Reveal delay={120}>
                 <button
                   onClick={() => setRefineOpen(true)}
@@ -966,7 +1010,7 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
             const err = job.error ?? ''
             const wrongCloud = detectWrongCloud(err)
             if (wrongCloud) {
-              return <WrongCloudCard info={wrongCloud} />
+              return <WrongCloudCard info={wrongCloud} sameCloud={isEngine} />
             }
             return (
               <div className="bg-orange-400/10 border border-orange-400/30 rounded-lg p-4 text-sm space-y-3 anim-scale-in">
@@ -1014,7 +1058,7 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
                   <span>→</span>
                 </Link>
               </div>
-              <JobLogsViewer jobId={job.id} isRunning={job.status === 'running' || job.status === 'pending'} />
+              <JobLogsViewer jobId={job.id} isRunning={job.status === 'running' || job.status === 'pending'} singleStream={isEngine} />
             </div>
           </Reveal>
 
@@ -1040,9 +1084,11 @@ export function JobStatus({ user }: Readonly<{ user: UserInfo }>) {
             <p className="text-xs uppercase tracking-wider text-gray-400 mb-3">Your Reports</p>
             <JobList jobs={jobs} />
           </div>
-          <div className="anim-fade-in delay-250">
-            <ContactCard />
-          </div>
+          {showContact && (
+            <div className="anim-fade-in delay-250">
+              <ContactCard />
+            </div>
+          )}
         </aside>
       </div>
 
