@@ -32,6 +32,9 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))      # this file is also run as a plain script
+from core.paths import safe_path                                    # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 BASE = 'https://docs.aws.amazon.com/ec2/latest/instancetypes/'
 CATEGORY_PAGES = ['gp', 'co', 'mo', 'so', 'ac', 'hpc', 'pg']
@@ -329,6 +332,7 @@ def main(argv=None) -> int:
                     help='re-fetch every page, diff against SOURCES.json, write nothing; exit 1 if any page changed')
     ap.add_argument('--pulled-on', default=datetime.date.today().isoformat())
     a = ap.parse_args(argv)
+    a.cache, a.out = safe_path(a.cache), safe_path(a.out)
     hf = json.loads((HERE / 'ec2_high_frequency.draft.json').read_text())
     high_freq = dict(hf['families'])
     high_freq['_source'] = 'ec2_high_frequency.draft.json'

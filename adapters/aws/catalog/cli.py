@@ -8,6 +8,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
+from core.paths import safe_path
 from adapters.aws.catalog import loader
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -62,8 +63,11 @@ def main(argv=None) -> int:
     a = sub.add_parser("accept"); a.add_argument("--db", required=True); a.add_argument("--region", default="us-east-1")
     s = sub.add_parser("slice"); s.add_argument("--src", required=True); s.add_argument("--dest", required=True)
     args = ap.parse_args(argv)
+    for name in ("raw_root", "out", "db", "src", "dest"):
+        if getattr(args, name, None):
+            setattr(args, name, safe_path(getattr(args, name)))
     if args.cmd == "build":
-        raw = {r: Path(args.raw_root) / "AmazonEC2" / args.version / r / "index.csv" for r in args.regions}
+        raw = {r: safe_path(Path(args.raw_root) / "AmazonEC2" / args.version / r / "index.csv") for r in args.regions}
         urls = {r: f"{BASE}/{args.version}/{r}/index.csv" for r in args.regions}
         entry = loader.build_snapshot(raw, Path(args.out), args.version, urls)
         MANIFEST.write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
@@ -78,7 +82,7 @@ def main(argv=None) -> int:
             versions["AWSLambda"] = args.lambda_version
         if args.s3:
             versions["AmazonS3"] = args.s3
-        raw = {(o, r): Path(args.raw_root) / o / v / r / "index.csv" for o, v in versions.items() for r in args.regions}
+        raw = {(o, r): safe_path(Path(args.raw_root) / o / v / r / "index.csv") for o, v in versions.items() for r in args.regions}
         urls = {(o, r): f"https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{o}/{versions[o]}/{r}/index.csv" for o, r in raw}
         entry = managed.build_snapshot(raw, versions, Path(args.out), urls)
         entry["files"] = [dict(f, url=urls[(f["offer"], f["region"])]) for f in entry["files"]]

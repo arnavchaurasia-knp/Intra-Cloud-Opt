@@ -31,6 +31,7 @@ from adapters.aws import pipeline                                # noqa: E402
 from adapters.aws.catalog import managed as mcatalog             # noqa: E402
 from adapters.registry import ROUTES, SIGNATURES                 # noqa: E402
 from core.anchors import load_anchors                            # noqa: E402
+from core.paths import safe_path                                 # noqa: E402
 from core.assertions import store as assertion_store             # noqa: E402
 from core.assume import parameters as parameter_store            # noqa: E402
 from core.route.gate import route                                # noqa: E402
@@ -136,6 +137,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", help="folder for the per-bill html/md/csv/json/xlsx files")
     ap.add_argument("--formats", default="html,md,csv,json,xlsx")
     a = ap.parse_args(argv)
+    a.bills_dir, a.out, a.out_dir = safe_path(a.bills_dir), safe_path(a.out), safe_path(a.out_dir)
+    a.db, a.managed_db, a.region_hints = safe_path(a.db), safe_path(a.managed_db), safe_path(a.region_hints)
+    a.assertions, a.parameters = safe_path(a.assertions), safe_path(a.parameters)
 
     cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
     anchors = load_anchors(pipeline.ANCHORS)
