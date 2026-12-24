@@ -99,7 +99,7 @@ def make_slice(src: Path, dest: Path, types=SLICE_TYPES, oses=("Linux", "Windows
     """A small frozen slice of a real price file for offline tests: the preamble, the header, and a handful of SKUs
     (the acceptance items plus one example of each excluded category)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with open(src, newline="", encoding="utf-8") as f, open(dest, "w", newline="", encoding="utf-8") as out:  # NOSONAR: the operator names this path on the command line; using it is the point
+    with open(src, newline="", encoding="utf-8") as f, open(dest, "w", newline="", encoding="utf-8") as out:
         rd, wr = csv.reader(f), csv.writer(out, lineterminator="\n")
         for _ in range(5):
             wr.writerow(next(rd))

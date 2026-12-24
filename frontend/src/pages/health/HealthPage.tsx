@@ -85,12 +85,12 @@ export function HealthPage({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    loadHealthData()
+    void loadHealthData()
   }, [])
 
   useEffect(() => {
     if (activeTab === 'settings' && !envData) {
-      loadEnvData()
+      void loadEnvData()
     }
   }, [activeTab, envData])
 
@@ -103,9 +103,9 @@ export function HealthPage({ user }: Readonly<{ user: UserInfo }>) {
 
     refreshIntervalRef.current = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        loadHealthData(true)
+        void loadHealthData(true)
         if (activeTab === 'settings') {
-          loadEnvData()
+          void loadEnvData()
         }
       }
     }, 30000)

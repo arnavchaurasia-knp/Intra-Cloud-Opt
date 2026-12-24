@@ -126,7 +126,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    refresh()
+    void refresh()
   }, [])
 
   // Auto-open ticket modal if ?ticket=<id> or ?ticketId=<id> is present in the URL
@@ -401,6 +401,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
             onClick={e => {
               if ((e.target as HTMLElement).className.includes('fixed inset-0')) setEditingId(null)
             }}
+            onKeyDown={e => { if (e.key === 'Escape') setEditingId(null) }}
           >
             <div className="bg-[var(--fcp-bg-surface)] border border-[var(--fcp-border-subtle)] rounded-2xl shadow-2xl p-6 w-full max-w-md anim-scale-in text-[var(--fcp-text-primary)]">
               <div className="flex items-start justify-between gap-4 mb-4">
@@ -522,6 +523,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm anim-fade-in"
             onClick={e => { if (e.target === e.currentTarget) closeViewTicket() }}
+            onKeyDown={e => { if (e.key === 'Escape') closeViewTicket() }}
             role="dialog"
             aria-modal="true"
           >
@@ -532,7 +534,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(viewTicket.id)
+                      void navigator.clipboard.writeText(viewTicket.id)
                       toast.success('Ticket ID copied to clipboard')
                     }}
                     className="inline-flex items-center gap-1.5 font-mono text-xs px-2.5 py-1 rounded-md bg-[var(--fcp-bg-subtle)] border border-[var(--fcp-border-subtle)] text-[var(--fcp-text-secondary)] hover:text-[var(--fcp-text-primary)] hover:border-[var(--fcp-border-default)] transition-colors cursor-pointer"
@@ -558,7 +560,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
                     type="button"
                     onClick={() => {
                       const url = `${window.location.origin}/tickets?ticket=${viewTicket.id}`
-                      navigator.clipboard.writeText(url)
+                      void navigator.clipboard.writeText(url)
                       toast.success('Ticket link copied to clipboard')
                     }}
                     className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md border border-[var(--fcp-border-subtle)] bg-[var(--fcp-bg-subtle)] hover:bg-[var(--fcp-bg-hover)] text-[var(--fcp-text-secondary)] hover:text-[var(--fcp-text-primary)] transition-colors cursor-pointer"
@@ -629,7 +631,7 @@ export function Tickets({ user }: Readonly<{ user: UserInfo }>) {
                     (isAdmin || viewTicket.created_by === user?.email) && (
                       <button
                         type="button"
-                        onClick={() => { handleReopen(viewTicket); closeViewTicket() }}
+                        onClick={() => { void handleReopen(viewTicket); closeViewTicket() }}
                         className="text-xs px-4 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-semibold transition-colors cursor-pointer border border-amber-500/30"
                       >
                         Reopen Ticket

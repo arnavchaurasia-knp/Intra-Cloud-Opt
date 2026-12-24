@@ -14,7 +14,7 @@ from pathlib import Path
 
 DATA = Path(__file__).resolve().parent / "data"
 _PDF_SUFFIX_RE = re.compile(
-    r"\s+(APS\d+|USE\d+|USW\d+|EUC\d+|EUW\d+|APN\d+|APSE\d+|APE\d+|MEC\d+|SAE\d+|Global|global|EU|US|AP|SA|ME|AF)\b.*$",
+    r"\s+(APS\d+|USE\d+|USW\d+|EUC\d+|EUW\d+|APN\d+|APSE\d+|APE\d+|MEC\d+|SAE\d+|Global|EU|US|AP|SA|ME|AF)\b.*$",
     re.IGNORECASE)
 _STRIP_PREFIX_RE = re.compile(r"^(amazon|aws)\s*", re.IGNORECASE)
 

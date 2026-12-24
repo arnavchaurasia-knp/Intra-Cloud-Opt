@@ -42,7 +42,7 @@ export function CatalogTab({ catalog, onSelectTab, onRefreshHealth }: Readonly<C
   }
 
   useEffect(() => {
-    loadSources()
+    void loadSources()
   }, [])
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export function CatalogTab({ catalog, onSelectTab, onRefreshHealth }: Readonly<C
             if (timerIntervalRef.current) clearInterval(timerIntervalRef.current)
             setRefreshing(false)
             onRefreshHealth()
-            loadSources()
+            void loadSources()
           }
         } catch {
           // ignore polling errors

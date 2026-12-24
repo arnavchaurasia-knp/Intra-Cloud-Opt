@@ -92,15 +92,15 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
   }
 
   useEffect(() => {
-    loadData()
-    loadThread()
+    void loadData()
+    void loadThread()
   }, [id])
 
   // Pattern A — reload data and thread when notifications feed updates
   useEffect(() => {
     if (!id) return
-    loadData()
-    loadThread()
+    void loadData()
+    void loadThread()
   }, [notifFeed])
 
   // Scroll to targeted row if query param provided
@@ -153,8 +153,8 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
       setTimeout(() => setToastMsg(null), 4000)
       setEditingKey(null)
       triggerNotificationRefresh()
-      loadData()
-      loadThread()
+      void loadData()
+      void loadThread()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Override failed')
     } finally {
@@ -174,8 +174,8 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
       setToastMsg(newSuppressed ? 'Line item suppressed ($0 GCP cost).' : 'Line item unsuppressed.')
       setTimeout(() => setToastMsg(null), 3000)
       triggerNotificationRefresh()
-      loadData()
-      loadThread()
+      void loadData()
+      void loadThread()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Action failed')
     } finally {
@@ -192,8 +192,8 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
       setToastMsg('Override deleted. Restored automated mapping.')
       setTimeout(() => setToastMsg(null), 3000)
       triggerNotificationRefresh()
-      loadData()
-      loadThread()
+      void loadData()
+      void loadThread()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Reset failed')
     } finally {
@@ -274,8 +274,8 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
       triggerNotificationRefresh()
       setToastMsg('Refinements applied! Recalculation started in the background.')
       setTimeout(() => {
-        loadData()
-        loadThread()
+        void loadData()
+        void loadThread()
         setIsRecalculating(false)
       }, 3000)
     } catch (err) {
@@ -356,8 +356,8 @@ export function ReportOverride({ user }: Readonly<{ user: UserInfo }>) {
             </Link>
             <button
               onClick={() => {
-                loadData()
-                loadThread()
+                void loadData()
+                void loadThread()
               }}
               disabled={loading || threadLoading}
               className="px-3.5 py-1.5 rounded-lg bg-[var(--fcp-accent)] text-white text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"

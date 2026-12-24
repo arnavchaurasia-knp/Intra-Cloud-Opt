@@ -126,11 +126,11 @@ def _sectioned_cells(rows: list[list[str]]):
 
 def _cells(path: Path):
     """(header names normalised, rows as lists of str, notes) from the first sheet or the csv, by content."""
-    with open(path, "rb") as fh:  # NOSONAR: the operator names this path on the command line; using it is the point
+    with open(path, "rb") as fh:
         is_xlsx = fh.read(4) == b"PK\x03\x04"
     if is_xlsx:
         import openpyxl
-        wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True, data_only=True)   # a stream: no extension needed  # NOSONAR: the operator names this path on the command line; using it is the point
+        wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True, data_only=True)   # a stream: no extension needed
         if len(wb.worksheets) > 1 and {"service", "region", "amount_usd"} <= {norm_header(c) for c in
                                                                               next(wb.worksheets[1].iter_rows(max_row=1, values_only=True), ()) if c}:
             return _workbook_cells(wb)
@@ -139,7 +139,7 @@ def _cells(path: Path):
         head = [norm_header(h) if h is not None else "" for h in next(it)]
         rows = [["" if c is None else str(c).strip() for c in r] for r in it if any(c is not None for c in r)]
         return head, rows, []
-    with open(path, newline="", encoding="utf-8-sig") as f:  # NOSONAR: the operator names this path on the command line; using it is the point
+    with open(path, newline="", encoding="utf-8-sig") as f:
         allrows = list(csv.reader(f))
     if allrows and allrows[0] and _SECTION.match(allrows[0][0]):
         return _sectioned_cells(allrows)

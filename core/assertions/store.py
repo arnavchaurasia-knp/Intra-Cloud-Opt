@@ -74,7 +74,7 @@ def asserted_keys(records: list[Assertion], context: Mapping[str, str], now: dat
 def load(path: Path | None) -> list[Assertion]:
     if path is None or not Path(path).exists():
         return []
-    raw = json.loads(Path(path).read_text())  # NOSONAR: the operator names this path on the command line; using it is the point
+    raw = json.loads(Path(path).read_text())
     return [Assertion(**r) for r in raw.get("assertions", [])]
 
 

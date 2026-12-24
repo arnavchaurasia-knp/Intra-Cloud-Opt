@@ -76,7 +76,7 @@ export function StoreEditor({ storeKey, onClose, onSaved }: Readonly<StoreEditor
       onSaved(res.store)
 
       // Refresh backups
-      listBackups(storeKey).then((b) => setBackups(b.backups || []))
+      void listBackups(storeKey).then((b) => setBackups(b.backups || [])).catch(() => setBackups([]))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {

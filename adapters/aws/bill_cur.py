@@ -20,7 +20,7 @@ def norm_header(h: str) -> str:
 
 
 def _is_xlsx(path: Path) -> bool:
-    with open(path, "rb") as fh:  # NOSONAR: the operator names this path on the command line; using it is the point
+    with open(path, "rb") as fh:
         return fh.read(4) == b"PK\x03\x04"
 
 
@@ -35,7 +35,7 @@ def _rows(path: Path):
             if any(c is not None for c in row):
                 yield {h: ("" if c is None else str(c)) for h, c in zip(head, row)}
         return
-    with open(path, newline="", encoding="utf-8-sig") as f:  # NOSONAR: the operator names this path on the command line; using it is the point
+    with open(path, newline="", encoding="utf-8-sig") as f:
         yield from csv.DictReader(f)
 
 
