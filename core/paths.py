@@ -20,13 +20,17 @@ def _roots() -> list[str]:
 
 
 def safe_path(path):
-    """The resolved path, in the type it was given (str or Path); None stays None. Outside the allowed folders: stop."""
-    if not path:
-        return path
+    """The resolved path, in the type it was given (str or Path); None and "" (option not given) stay as they are.
+    Outside the allowed folders: stop."""
+    if path is None:
+        return None
+    if path == "":
+        return ""
+    kind = Path if isinstance(path, Path) else str
     real = os.path.realpath(path)
     for root in _roots():
+        if real + os.sep == root:                                      # the allowed folder itself
+            return kind(root.rstrip(os.sep))
         if real.startswith(root):
-            return Path(real) if isinstance(path, Path) else real
-        if real + os.sep == root:                                      # the folder itself
-            return Path(real) if isinstance(path, Path) else real
+            return kind(real)
     raise SystemExit(f"STOP: {path} is outside the folders this tool may use. Add its folder to {ENV} to allow it.")

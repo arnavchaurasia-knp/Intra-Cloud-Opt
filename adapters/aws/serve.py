@@ -13,6 +13,7 @@ from pathlib import Path
 from adapters.aws import pipeline
 from adapters.aws.catalog import loader
 from core.anchors import load_anchors
+from core.paths import safe_path
 from core.report.report import render_html
 
 
@@ -45,9 +46,9 @@ def main(argv=None) -> int:
     ap.add_argument("--db", required=True)
     ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args(argv)
-    bills = {n: Path(p) for n, p in (b.split("=", 1) for b in a.bills)}
+    bills = {n: Path(safe_path(p)) for n, p in (b.split("=", 1) for b in a.bills)}
     try:
-        pages = build_pages(bills, Path(a.db))
+        pages = build_pages(bills, Path(safe_path(a.db)))
     except pipeline.InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

@@ -622,13 +622,13 @@ def main(argv=None) -> int:
     ap.add_argument("--assertions", help="JSON file of customer assertions (core/assertions/store.py format)")
     ap.add_argument("--parameters", help="JSON file of numeric assumption values (core/assume/parameters.py format; no defaults exist)")
     a = ap.parse_args(argv)
-    a.bill, a.db, a.managed_db = safe_path(a.bill), safe_path(a.db), safe_path(a.managed_db)
-    a.assertions, a.parameters = safe_path(a.assertions), safe_path(a.parameters)
-    cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
+    bill, db, managed_db = safe_path(a.bill), safe_path(a.db), safe_path(a.managed_db)
+    assertions, parameters = safe_path(a.assertions), safe_path(a.parameters)
+    cat = mcatalog.load_combined(Path(db), Path(managed_db) if managed_db else None)
     try:
-        print(rpt.render_text(run(Path(a.bill), cat, load_anchors(ANCHORS),
-                                  assertions=assertion_store.load(Path(a.assertions) if a.assertions else None),
-                                  parameters=parameter_store.load(Path(a.parameters) if a.parameters else None))))
+        print(rpt.render_text(run(Path(bill), cat, load_anchors(ANCHORS),
+                                  assertions=assertion_store.load(Path(assertions) if assertions else None),
+                                  parameters=parameter_store.load(Path(parameters) if parameters else None))))
     except InputError as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 2

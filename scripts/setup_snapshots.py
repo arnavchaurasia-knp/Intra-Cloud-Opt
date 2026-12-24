@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from adapters.aws.catalog import loader, managed                    # noqa: E402
+from core.paths import safe_path                                   # noqa: E402
 
 CATALOG = ROOT / "adapters" / "aws" / "catalog"
 EC2_DB, MANAGED_DB = "aws-ec2.duckdb", "aws-managed.duckdb"          # stable names the runbook and the check use
@@ -62,7 +63,7 @@ def main(argv=None) -> int:
     ap.add_argument("--raw-root", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--out", default=str(ROOT / "data" / "snapshots"))
     a = ap.parse_args(argv)
-    raw_root, out, download = Path(a.raw_root), Path(a.out), not a.check
+    raw_root, out, download = Path(safe_path(a.raw_root)), Path(safe_path(a.out)), not a.check
     ec2 = json.loads((CATALOG / "manifest.json").read_text())
     mng = json.loads((CATALOG / "managed_manifest.json").read_text())
     problems: list[str] = []

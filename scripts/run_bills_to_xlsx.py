@@ -137,18 +137,18 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", help="folder for the per-bill html/md/csv/json/xlsx files")
     ap.add_argument("--formats", default="html,md,csv,json,xlsx")
     a = ap.parse_args(argv)
-    a.bills_dir, a.out, a.out_dir = safe_path(a.bills_dir), safe_path(a.out), safe_path(a.out_dir)
-    a.db, a.managed_db, a.region_hints = safe_path(a.db), safe_path(a.managed_db), safe_path(a.region_hints)
-    a.assertions, a.parameters = safe_path(a.assertions), safe_path(a.parameters)
+    bills_dir, out, out_dir = safe_path(a.bills_dir), safe_path(a.out), safe_path(a.out_dir)
+    db, managed_db, region_hints = safe_path(a.db), safe_path(a.managed_db), safe_path(a.region_hints)
+    assertions, parameters = safe_path(a.assertions), safe_path(a.parameters)
 
-    cat = mcatalog.load_combined(Path(a.db), Path(a.managed_db) if a.managed_db else None)
+    cat = mcatalog.load_combined(Path(db), Path(managed_db) if managed_db else None)
     anchors = load_anchors(pipeline.ANCHORS)
-    asserts = assertion_store.load(Path(a.assertions) if a.assertions else None)
-    params = parameter_store.load(Path(a.parameters) if a.parameters else None)
+    asserts = assertion_store.load(Path(assertions) if assertions else None)
+    params = parameter_store.load(Path(parameters) if parameters else None)
 
     import json as _json
-    hints = _json.loads(Path(a.region_hints).read_text()) if a.region_hints else {}
-    root = Path(a.bills_dir)
+    hints = _json.loads(Path(region_hints).read_text()) if region_hints else {}
+    root = Path(bills_dir)
     files = sorted(p for p in root.rglob("*") if p.is_file() and not p.name.startswith("."))
     seen: dict[str, str] = {}
     summary, skipped, bills, assum = [], [], [], []
@@ -180,7 +180,7 @@ def main(argv=None) -> int:
             continue
         bills.append((rel, route_txt, rep))
 
-    out_dir = Path(a.out_dir) if a.out_dir else Path(a.out).with_suffix("").parent / (Path(a.out).stem + "_reports")
+    out_dir = Path(out_dir) if out_dir else Path(out).with_suffix("").parent / (Path(out).stem + "_reports")
     fmts = {f.strip() for f in a.formats.split(",") if f.strip()}
     used_dirs: set = set()
     for rel, route_txt, rep in bills:
@@ -245,8 +245,8 @@ def main(argv=None) -> int:
         lines += [f"* {n}" for n in rep.notes]
     for ln in lines:
         notes.append([ln])
-    wb.save(a.out)
-    print(f"wrote {a.out}: {len(bills)} bills, {len(skipped)} skipped")
+    wb.save(out)
+    print(f"wrote {out}: {len(bills)} bills, {len(skipped)} skipped")
     return 0
 
 

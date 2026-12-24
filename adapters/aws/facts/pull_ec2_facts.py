@@ -332,22 +332,22 @@ def main(argv=None) -> int:
                     help='re-fetch every page, diff against SOURCES.json, write nothing; exit 1 if any page changed')
     ap.add_argument('--pulled-on', default=datetime.date.today().isoformat())
     a = ap.parse_args(argv)
-    a.cache, a.out = safe_path(a.cache), safe_path(a.out)
+    cache, out = safe_path(a.cache), safe_path(a.out)
     hf = json.loads((HERE / 'ec2_high_frequency.draft.json').read_text())
     high_freq = dict(hf['families'])
     high_freq['_source'] = 'ec2_high_frequency.draft.json'
-    pages = load_pages(a.cache, a.offline)
+    pages = load_pages(cache, a.offline)
     rows, burst, facts, hashes, version = build(pages, a.pulled_on, high_freq)
     if a.check:
-        changed = check_drift(pages, hashes, a.out / 'SOURCES.json')
+        changed = check_drift(pages, hashes, out / 'SOURCES.json')
         if changed:
             print('AWS spec pages changed since the committed snapshot: ' + ', '.join(changed))
             print('Re-run without --check, review the diff of the generated files, then commit.')
             return 1
         print('no drift: all source page hashes match SOURCES.json')
         return 0
-    write_outputs(a.out, pages, rows, burst, facts, hashes, version, a.pulled_on, high_freq)
-    (a.out / 'SOURCES.json').write_text(json.dumps(manifest(pages, hashes, version, a.pulled_on), indent=2) + '\n')
+    write_outputs(out, pages, rows, burst, facts, hashes, version, a.pulled_on, high_freq)
+    (out / 'SOURCES.json').write_text(json.dumps(manifest(pages, hashes, version, a.pulled_on), indent=2) + '\n')
     print(f'{len(rows)} instance types, {len(facts)} families, {len(burst)} burstable sizes; '
           f'spec_table_version {version}')
     return 0

@@ -63,13 +63,10 @@ def main(argv=None) -> int:
     a = sub.add_parser("accept"); a.add_argument("--db", required=True); a.add_argument("--region", default="us-east-1")
     s = sub.add_parser("slice"); s.add_argument("--src", required=True); s.add_argument("--dest", required=True)
     args = ap.parse_args(argv)
-    for name in ("raw_root", "out", "db", "src", "dest"):
-        if getattr(args, name, None):
-            setattr(args, name, safe_path(getattr(args, name)))
     if args.cmd == "build":
         raw = {r: safe_path(Path(args.raw_root) / "AmazonEC2" / args.version / r / "index.csv") for r in args.regions}
         urls = {r: f"{BASE}/{args.version}/{r}/index.csv" for r in args.regions}
-        entry = loader.build_snapshot(raw, Path(args.out), args.version, urls)
+        entry = loader.build_snapshot(raw, Path(safe_path(args.out)), args.version, urls)
         MANIFEST.write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
         print(json.dumps({k: entry[k] for k in ("price_list_version", "publication_date", "regions", "snapshot_hash", "counts")}, indent=2))
         return 0
@@ -84,15 +81,15 @@ def main(argv=None) -> int:
             versions["AmazonS3"] = args.s3
         raw = {(o, r): safe_path(Path(args.raw_root) / o / v / r / "index.csv") for o, v in versions.items() for r in args.regions}
         urls = {(o, r): f"https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/{o}/{versions[o]}/{r}/index.csv" for o, r in raw}
-        entry = managed.build_snapshot(raw, versions, Path(args.out), urls)
+        entry = managed.build_snapshot(raw, versions, Path(safe_path(args.out)), urls)
         entry["files"] = [dict(f, url=urls[(f["offer"], f["region"])]) for f in entry["files"]]
         MANAGED_MANIFEST.write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
         print(json.dumps({k: entry[k] for k in ("versions", "regions", "snapshot_hash")}, indent=2))
         return 0
     if args.cmd == "accept":
-        return 1 if acceptance(Path(args.db), args.region) else 0
+        return 1 if acceptance(Path(safe_path(args.db)), args.region) else 0
     if args.cmd == "slice":
-        return make_slice(Path(args.src), Path(args.dest))
+        return make_slice(Path(safe_path(args.src)), Path(safe_path(args.dest)))
     return 2
 
 
