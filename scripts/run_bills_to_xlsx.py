@@ -24,8 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from openpyxl import Workbook                                   # noqa: E402
-from openpyxl.styles import Font, PatternFill, Alignment         # noqa: E402
-from openpyxl.utils import get_column_letter                     # noqa: E402
+from openpyxl.styles import Font                                  # noqa: E402
 
 from adapters.aws import pipeline                                # noqa: E402
 from adapters.aws.catalog import managed as mcatalog             # noqa: E402
@@ -35,11 +34,12 @@ from core.paths import safe_path                                 # noqa: E402
 from core.assertions import store as assertion_store             # noqa: E402
 from core.assume import parameters as parameter_store            # noqa: E402
 from core.route.gate import route                                # noqa: E402
+from server import export                                        # noqa: E402
+from core.report import report as rpt                            # noqa: E402
+from server.export import ROW_HEAD, row_values, table               # noqa: E402
 from core.schema.route_record import GateOutcome                 # noqa: E402
 
 SNAP = ROOT / "data" / "snapshots"
-HEAD = PatternFill("solid", fgColor="1F3864")
-HFONT = Font(bold=True, color="FFFFFF")
 
 
 def num(m):
@@ -60,71 +60,19 @@ def sheet_name(base: str, used: set) -> str:
     return n
 
 
-def table(ws, header, rows, widths=None):
-    ws.append(header)
-    for c in ws[1]:
-        c.fill, c.font, c.alignment = HEAD, HFONT, Alignment(wrap_text=True, vertical="top")
-    for r in rows:
-        ws.append(r)
-    ws.freeze_panes = "A2"
-    for i, h in enumerate(header, 1):
-        w = (widths or {}).get(h) or min(60, max(12, len(str(h)) + 2))
-        ws.column_dimensions[get_column_letter(i)].width = w
-    ws.auto_filter.ref = ws.dimensions
-
-
-ROW_HEAD = ["Row", "Item", "Status", "Bucket", "Current cost", "Recommended", "Saving (headline low)", "Saving (headline high)",
-            "Confirmed saving", "If-you-confirm saving", "Upper bound?", "Confirm key", "New cost (headline low)",
-            "Confidence", "Effort", "Reason / passthrough", "Gated note", "Options", "Caveats", "Assumptions", "Provenance"]
-
-
-def row_values(r):
-    return [r.row_id, r.label, r.status, r.bucket.value, num(r.amount), r.recommended,
-            num(r.saving_low) if r.status == "optimized" else None, num(r.saving_high) if r.status == "optimized" else None,
-            num(r.confirmed_saving), num(r.potential_saving), "yes" if r.upper_bound else "", r.confirm_key,
-            (float(r.amount.amount - r.saving_low.amount) if r.status == "optimized" and r.saving_low is not None else None),
-            r.confidence, r.effort, r.reason, r.gated_note, "\n".join(map(str, r.alternatives)), "\n".join(map(str, r.caveats)),
-            ", ".join(map(str, r.assumptions)), r.provenance]
-
-
-def _json_default(o):
-    import dataclasses, enum
-    if hasattr(o, "amount") and hasattr(o, "currency"):
-        return {"amount": str(o.amount), "currency": o.currency}
-    if isinstance(o, Decimal):
-        return str(o)
-    if isinstance(o, enum.Enum):
-        return o.value
-    if dataclasses.is_dataclass(o):
-        return dataclasses.asdict(o)
-    return str(o)
-
-
 def write_formats(rep, folder: Path, title: str, fmts: set) -> None:
     """The same Report in html, md, csv, json and xlsx. Nothing is recomputed."""
-    import csv, json
-    from core.report import report as rpt
     folder.mkdir(parents=True, exist_ok=True)
     if "html" in fmts:
         (folder / "report.html").write_text(rpt.render_html(rep, title), encoding="utf-8")
     if "md" in fmts:
         (folder / "report.md").write_text(rpt.render_text(rep), encoding="utf-8")
     if "csv" in fmts:
-        with open(folder / "report.csv", "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f); w.writerow(ROW_HEAD); w.writerows(row_values(r) for r in rep.rows)
+        (folder / "report.csv").write_text(export.to_csv(rep), encoding="utf-8", newline="")
     if "json" in fmts:
-        (folder / "report.json").write_text(json.dumps(rep, default=_json_default, indent=2), encoding="utf-8")
+        (folder / "report.json").write_text(export.to_json(rep), encoding="utf-8")
     if "xlsx" in fmts:
-        wb = Workbook(); w = wb.active; w.title = "Rows"
-        table(w, ROW_HEAD, [row_values(r) for r in rep.rows], {"Item": 48, "Provenance": 60})
-        t = wb.create_sheet("Totals")
-        for k, v in [("Bill total", num(rep.coverage.input_total)), ("Headline low", num(rep.headline_low)),
-                     ("Headline high", num(rep.headline_high)), ("Customer-confirmed", num(rep.confirmed)),
-                     ("If you confirm", num(rep.potential)), ("Run status", rep.run_status),
-                     ("Snapshot", rep.snapshot_id), ("Priced as of", rep.priced_as_of)]:
-            t.append([k, v])
-        t.column_dimensions["A"].width = 24
-        wb.save(folder / "report.xlsx")
+        (folder / "report.xlsx").write_bytes(export.to_xlsx(rep))
 
 
 def main(argv=None) -> int:

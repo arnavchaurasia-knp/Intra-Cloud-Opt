@@ -50,7 +50,7 @@ export function Layout({ user, children }: LayoutProps) {
           {/* Right: Ticket Header Button + Notification Bell (admin) + Theme Toggle + User Dropdown */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Quick Support Tickets Header Button */}
-            <TicketHeaderButton />
+            {!user.local && <TicketHeaderButton />}
 
             {/* Admin Interactive Notification Bell with Dropdown */}
             {isAdmin && <NotificationDropdown />}

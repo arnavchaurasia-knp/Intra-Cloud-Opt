@@ -18,11 +18,71 @@
       "offers": 5273,
       "rates": 5276
     },
+    "ap-southeast-2": {
+      "defects": 0,
+      "excluded": 315529,
+      "offers": 5660,
+      "rates": 5663
+    },
+    "ca-central-1": {
+      "defects": 0,
+      "excluded": 265358,
+      "offers": 4754,
+      "rates": 4757
+    },
+    "eu-central-1": {
+      "defects": 0,
+      "excluded": 356154,
+      "offers": 6805,
+      "rates": 6808
+    },
+    "eu-north-1": {
+      "defects": 0,
+      "excluded": 228082,
+      "offers": 4133,
+      "rates": 4136
+    },
+    "eu-west-1": {
+      "defects": 0,
+      "excluded": 361284,
+      "offers": 7115,
+      "rates": 7118
+    },
+    "eu-west-2": {
+      "defects": 0,
+      "excluded": 275358,
+      "offers": 4785,
+      "rates": 4788
+    },
+    "sa-east-1": {
+      "defects": 0,
+      "excluded": 256993,
+      "offers": 4453,
+      "rates": 4456
+    },
     "us-east-1": {
       "defects": 0,
       "excluded": 385019,
       "offers": 7940,
       "rates": 7943
+    },
+    "us-east-2": {
+      "defects": 0,
+      "excluded": 360048,
+      "offers": 7143,
+      "rates": 7146
+    },
+    "us-west-1": {
+      "defects": 0,
+      "excluded": 244631,
+      "offers": 4172,
+      "rates": 4175
+    },
+    "us-west-2": {
+      "defects": 0,
+      "excluded": 380808,
+      "offers": 7975,
+      "rates": 7978
     }
   },
   "files": [
@@ -45,10 +105,70 @@
       "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/ap-southeast-1/index.csv"
     },
     {
+      "bytes": 251010143,
+      "region": "ap-southeast-2",
+      "sha256": "9afacf00cc382864beb8b79baed16443ef58f711db709ab66d9072a4d2cfbacf",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/ap-southeast-2/index.csv"
+    },
+    {
+      "bytes": 207726718,
+      "region": "ca-central-1",
+      "sha256": "fdd7233a17a4566b7284e7d2d0f05bd9e87f59cc443d4b0618972593c2965330",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/ca-central-1/index.csv"
+    },
+    {
+      "bytes": 280450324,
+      "region": "eu-central-1",
+      "sha256": "046703297cd1466a9f0f4c8c710a9f5c891a09cafbce7f66cc135fabef0a3814",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/eu-central-1/index.csv"
+    },
+    {
+      "bytes": 178177479,
+      "region": "eu-north-1",
+      "sha256": "7c4d63c2c1fade0b7c5271e030c89263b00805ead2f9074abc9a099cb81e83cd",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/eu-north-1/index.csv"
+    },
+    {
+      "bytes": 282303535,
+      "region": "eu-west-1",
+      "sha256": "f0d9dbd0a7dbc48ca44a70f80ec8d46c5fe1f165acb8dfdd1bb19a31529896be",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/eu-west-1/index.csv"
+    },
+    {
+      "bytes": 212890708,
+      "region": "eu-west-2",
+      "sha256": "043663f2bf7330b5191815bbab88c6172903aeb57da4e7b0068b1b4d91ec723a",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/eu-west-2/index.csv"
+    },
+    {
+      "bytes": 203449919,
+      "region": "sa-east-1",
+      "sha256": "7cc6d9737f523b664798bfeee1c75efe985f727c841e912ca4c0543fd50131e1",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/sa-east-1/index.csv"
+    },
+    {
       "bytes": 303786222,
       "region": "us-east-1",
       "sha256": "add467e783d37ff148b9857f80802c590bf4584abaf4b0e94c80c08dab6ab725",
       "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/us-east-1/index.csv"
+    },
+    {
+      "bytes": 280634674,
+      "region": "us-east-2",
+      "sha256": "65230c3e8965fec4b8c9170c2b49586727faac7ce1425060c471a653896af75e",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/us-east-2/index.csv"
+    },
+    {
+      "bytes": 192831824,
+      "region": "us-west-1",
+      "sha256": "a47c81abb5bcd7f2406352b4667daa1f216255c50dbd8d1c3d02692d29aaa393",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/us-west-1/index.csv"
+    },
+    {
+      "bytes": 300460754,
+      "region": "us-west-2",
+      "sha256": "3500d7ff242634d7089632c53ed578d00b8b7df17c0f9f58212037933891133b",
+      "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261209231659/us-west-2/index.csv"
     }
   ],
   "loader_version": "1",
@@ -59,7 +179,17 @@
     "ap-northeast-1",
     "ap-south-1",
     "ap-southeast-1",
-    "us-east-1"
+    "ap-southeast-2",
+    "ca-central-1",
+    "eu-central-1",
+    "eu-north-1",
+    "eu-west-1",
+    "eu-west-2",
+    "sa-east-1",
+    "us-east-1",
+    "us-east-2",
+    "us-west-1",
+    "us-west-2"
   ],
-  "snapshot_hash": "cdaf5c00bf70b7a86789cecd7fb9639e79b61d5badb218923caafa1699801840"
+  "snapshot_hash": "8af103a88f86d820f340b478caa5c69db583529a752ae5429a878beabb62333a"
 }

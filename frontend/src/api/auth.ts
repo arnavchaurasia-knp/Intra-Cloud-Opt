@@ -7,6 +7,8 @@ export interface UserInfo {
   role?: string
   is_admin?: boolean
   is_facets_employee?: boolean
+  /** Set by the local same-cloud server, which has no accounts, tickets, docs or bill library. */
+  local?: boolean
 }
 
 export interface UserProfile {

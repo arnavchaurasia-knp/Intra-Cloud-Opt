@@ -1,7 +1,7 @@
 """One command from a clean clone to runnable: fetch the pinned public price files, verify them, build both catalog snapshots, and prove they
 are the SAME snapshots the repo was developed against.
 
-    .venv/bin/python scripts/setup_snapshots.py            # download what is missing (about 1 GB, public AWS price lists), verify, build
+    .venv/bin/python scripts/setup_snapshots.py            # download what is missing (about 3.5 GB, public AWS price lists), verify, build
     .venv/bin/python scripts/setup_snapshots.py --check    # download nothing; verify raw files and snapshots against the manifests
 
 Source of truth: adapters/aws/catalog/manifest.json (EC2 / EBS) and managed_manifest.json (RDS, ElastiCache, OpenSearch, DynamoDB, Lambda, S3).

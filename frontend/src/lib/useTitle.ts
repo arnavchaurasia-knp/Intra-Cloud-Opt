@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-const SUFFIX = ' · Facets | AWS → GCP Cost Estimator'
+const SUFFIX = ' · Facets | AWS → AWS Cost Optimization'
 
 export function useTitle(prefix: string) {
   useEffect(() => {
